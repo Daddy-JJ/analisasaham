@@ -84,10 +84,13 @@ export default function Home() {
           prompt: text,
           ticker: currentTicker,
           broksumText,
-          history: messages.slice(-10).map((m) => ({
-            role: m.role,
-            content: m.content,
-          })),
+          history: messages
+            .filter((m) => typeof m.content === 'string' && m.content.trim().length > 0)
+            .slice(-10)
+            .map((m) => ({
+              role: m.role,
+              content: m.content.trim(),
+            })),
         }),
       });
 

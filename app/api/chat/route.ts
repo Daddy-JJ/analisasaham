@@ -72,14 +72,19 @@ export async function POST(request: NextRequest) {
     let lastError: any = null;
     let streamResult: any = null;
 
+    // Prepare valid history: Gemini API rejects empty/whitespace text parts with HTTP 400
+    const validHistory = history
+      .filter((item: any) => typeof item?.content === 'string' && item.content.trim().length > 0)
+      .map((item: any) => ({
+        role: item.role === 'assistant' ? 'model' : 'user',
+        parts: [{ text: item.content.trim() }],
+      }));
+
     for (const modelCandidate of candidateModels) {
       try {
         const model = getGeminiModel(modelCandidate);
         const chat = model.startChat({
-          history: history.map((item: any) => ({
-            role: item.role === 'assistant' ? 'model' : 'user',
-            parts: [{ text: item.content || '' }],
-          })),
+          history: validHistory,
         });
 
         streamResult = await chat.sendMessageStream(enrichedPrompt);

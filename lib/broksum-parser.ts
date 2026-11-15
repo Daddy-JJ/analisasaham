@@ -4,7 +4,7 @@
  */
 
 import {
-  BrokerPracticalClass,
+  type BrokerPracticalClass,
   getBrokerInfo,
   getBrokerClassification,
   isBrokerRetailHeavy,

@@ -151,13 +151,31 @@ export function calculateElliottWaveProjections(
     p2Candidate = { index: n - 1, time: latestDate, price: currentPrice };
   }
 
-  // Guard: P2 must not fall below P0 for a valid bull impulse
+  // Guard: P2 must not fall below P0 for a valid bull impulse.
+  // Minimum realistic swing: at least 3% of current price or 5 ticks to prevent wave collapse.
+  const minSwing = Math.max(5, Math.round(currentPrice * 0.03));
   if (p2Candidate.price <= p0Candidate.price) {
     // If it dropped below P0, reset P0 to P2 as a new higher low base
     p0Candidate = p2Candidate;
-    const nextHigh = swingHighs.find((h) => h.index > p0Candidate.index) || { index: n - 1, time: latestDate, price: currentPrice };
-    p1Candidate = nextHigh;
-    p2Candidate = { index: n - 1, time: latestDate, price: Math.round(currentPrice * 0.98) };
+    const nextHigh = swingHighs.find((h) => h.index > p0Candidate.index);
+    p1Candidate = nextHigh || {
+      index: n - 1,
+      time: latestDate,
+      price: p0Candidate.price + minSwing,
+    };
+    p2Candidate = {
+      index: n - 1,
+      time: latestDate,
+      price: Math.max(p0Candidate.price + 1, Math.round(p1Candidate.price - minSwing * 0.5)),
+    };
+  }
+
+  // Ensure P1 is strictly higher than P0 for an impulse wave
+  if (p1Candidate.price <= p0Candidate.price) {
+    p1Candidate = {
+      ...p1Candidate,
+      price: p0Candidate.price + minSwing,
+    };
   }
 
   const p0: WavePoint = { ...p0Candidate, label: '(0) Base', isProjected: false };
@@ -165,7 +183,8 @@ export function calculateElliottWaveProjections(
   const p2: WavePoint = { ...p2Candidate, label: '(2)', isProjected: false };
 
   // 3. Mathematical Calculations & Fibonacci Confluence
-  const wave1Length = Math.max(1, p1.price - p0.price);
+  const rawW1Length = p1.price - p0.price;
+  const wave1Length = rawW1Length > 0 ? Math.max(minSwing, rawW1Length) : minSwing;
   const wave2Drop = p1.price - p2.price;
   const wave2RetracePercent = Number(((wave2Drop / wave1Length) * 100).toFixed(1));
   const wave2RetraceFormatted = wave2RetracePercent.toFixed(1).replace('.', ',');

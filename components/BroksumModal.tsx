@@ -951,57 +951,48 @@ export default function BroksumModal({
                   </div>
 
                   {/* Bid vs Offer Visual Bar */}
-                  {parsed.orderbook.totalBidLot && parsed.orderbook.totalOfferLot && (
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[11px] font-mono">
-                        <span className="text-emerald-400 font-semibold">
-                          Bid: {formatDotNumber(parsed.orderbook.totalBidLot)} lot{' '}
-                          <span className="text-[10px] text-slate-400 font-normal">
-                            ({Math.round(
-                              (parsed.orderbook.totalBidLot /
-                                (parsed.orderbook.totalBidLot + parsed.orderbook.totalOfferLot)) *
-                                100
-                            )}%)
+                  {parsed.orderbook && ((parsed.orderbook.totalBidLot ?? 0) > 0 || (parsed.orderbook.totalOfferLot ?? 0) > 0) && (() => {
+                    const bidLot = parsed.orderbook.totalBidLot || 0;
+                    const offerLot = parsed.orderbook.totalOfferLot || 0;
+                    const totalLots = bidLot + offerLot;
+                    const bidPct = totalLots > 0 ? Math.round((bidLot / totalLots) * 100) : 50;
+                    const offerPct = totalLots > 0 ? 100 - bidPct : 50;
+                    return (
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[11px] font-mono">
+                          <span className="text-emerald-400 font-semibold">
+                            Bid: {formatDotNumber(bidLot)} lot{' '}
+                            <span className="text-[10px] text-slate-400 font-normal">
+                              ({bidPct}%)
+                            </span>
                           </span>
-                        </span>
-                        <span className="text-slate-400 text-[10px]">
-                          Ratio: {parsed.orderbook.bidOfferRatio}x
-                        </span>
-                        <span className="text-rose-400 font-semibold">
-                          <span className="text-[10px] text-slate-400 font-normal">
-                            ({Math.round(
-                              (parsed.orderbook.totalOfferLot /
-                                (parsed.orderbook.totalBidLot + parsed.orderbook.totalOfferLot)) *
-                                100
-                            )}%){' '}
+                          <span className="text-slate-400 text-[10px]">
+                            Ratio: {parsed.orderbook.bidOfferRatio || (offerLot > 0 ? (bidLot / offerLot).toFixed(2) : '-')}x
                           </span>
-                          Offer: {formatDotNumber(parsed.orderbook.totalOfferLot)} lot
-                        </span>
+                          <span className="text-rose-400 font-semibold">
+                            <span className="text-[10px] text-slate-400 font-normal">
+                              ({offerPct}%){' '}
+                            </span>
+                            Offer: {formatDotNumber(offerLot)} lot
+                          </span>
+                        </div>
+                        <div className="w-full h-2.5 bg-terminal-950 rounded-full overflow-hidden flex border border-terminal-800">
+                          <div
+                            className="h-full bg-emerald-500 transition-all duration-500"
+                            style={{
+                              width: `${bidPct}%`,
+                            }}
+                          />
+                          <div
+                            className="h-full bg-rose-500 transition-all duration-500"
+                            style={{
+                              width: `${offerPct}%`,
+                            }}
+                          />
+                        </div>
                       </div>
-                      <div className="w-full h-2.5 bg-terminal-950 rounded-full overflow-hidden flex border border-terminal-800">
-                        <div
-                          className="h-full bg-emerald-500 transition-all duration-500"
-                          style={{
-                            width: `${Math.round(
-                              (parsed.orderbook.totalBidLot /
-                                (parsed.orderbook.totalBidLot + parsed.orderbook.totalOfferLot)) *
-                                100
-                            )}%`,
-                          }}
-                        />
-                        <div
-                          className="h-full bg-rose-500 transition-all duration-500"
-                          style={{
-                            width: `${Math.round(
-                              (parsed.orderbook.totalOfferLot /
-                                (parsed.orderbook.totalBidLot + parsed.orderbook.totalOfferLot)) *
-                                100
-                            )}%`,
-                          }}
-                        />
-                      </div>
-                    </div>
-                  )}
+                    );
+                  })()}
 
                   {/* Orderbook Key Metrics Grid */}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-mono">

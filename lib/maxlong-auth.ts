@@ -308,6 +308,19 @@ export function loadTokens(): MaxlongTokens | null {
   if (globalStore.__maxlongTokens?.access_token) {
     return globalStore.__maxlongTokens;
   }
+  // Serverless cold-start resilience: support environment-injected token
+  if (process.env.MAXLONG_ACCESS_TOKEN && process.env.MAXLONG_ACCESS_TOKEN.trim() !== '') {
+    const token = process.env.MAXLONG_ACCESS_TOKEN.trim();
+    const envTokens: MaxlongTokens = {
+      access_token: token,
+      token_type: 'Bearer',
+      expires_in: 864000,
+      expires_at: Math.floor(Date.now() / 1000) + 864000,
+      saved_at: Math.floor(Date.now() / 1000),
+    };
+    globalStore.__maxlongTokens = envTokens;
+    return envTokens;
+  }
   try {
     const file = getTokensFile();
     if (fs.existsSync(file)) {

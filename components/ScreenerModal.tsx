@@ -235,7 +235,7 @@ export default function ScreenerModal({
               </p>
               <p className="text-xs text-slate-500 max-w-md mx-auto">
                 {filterType === 'CONFLUENCE'
-                  ? 'Seluruh 14 saham aktif terdistribusi murni pada setup utamanya masing-masing (7 G ACC, 5 Breakout, 2 Gamma). Saham akan otomatis muncul di sini jika memicu multi-scanner bersamaan.'
+                  ? `Seluruh ${data?.signals?.length || 0} saham aktif terdistribusi pada setup utamanya masing-masing. Saham akan otomatis muncul di sini jika memicu multi-scanner bersamaan.`
                   : 'Pasar mungkin sedang berkonsolidasi atau di bawah tekanan.'}
               </p>
             </div>

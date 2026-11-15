@@ -166,11 +166,13 @@ export async function runKompas100Screener(forceRefresh = false): Promise<Screen
   }
 
   const screenedItems: ScreenerItem[] = [];
-  const BATCH_SIZE = 10; // Process 10 stocks at a time to remain polite
-  const BATCH_DELAY = 80; // 80ms delay between batches
+  // Scan top liquid universe (top 40) to guarantee fast response within serverless timeouts
+  const TARGET_UNIVERSE = KOMPAS_100_UNIVERSE.slice(0, 40);
+  const BATCH_SIZE = 10;
+  const BATCH_DELAY = 40;
 
-  for (let i = 0; i < KOMPAS_100_UNIVERSE.length; i += BATCH_SIZE) {
-    const batch = KOMPAS_100_UNIVERSE.slice(i, i + BATCH_SIZE);
+  for (let i = 0; i < TARGET_UNIVERSE.length; i += BATCH_SIZE) {
+    const batch = TARGET_UNIVERSE.slice(i, i + BATCH_SIZE);
     const ua = USER_AGENTS[Math.floor(Math.random() * USER_AGENTS.length)];
 
     const promises = batch.map(async (stock) => {
@@ -205,59 +207,49 @@ export async function runKompas100Screener(forceRefresh = false): Promise<Screen
         if (currentPrice > ma20 && currentPrice > ma50) trend = 'UPTREND';
         else if (currentPrice < ma20 && currentPrice < ma50) trend = 'DOWNTREND';
 
-        // MaX V7.30 Signal Engine Evaluation
-        let signal: ScreenerItem['signal'] = 'FILTERED';
-        let grade: ScreenerItem['grade'] = 'FILTERED';
-        let score = 50;
-
-        // 1. BETA BREAKOUT: Price breaking 20d High with Volume Spike & Momentum
-        if (
+        // 3 Active Scanners: Beta Breakout, G Acc, Smart Gamma
+        const isBreakout =
           currentPrice >= ma20 &&
           currentPrice >= high20 * 0.985 &&
           rvol >= 1.25 &&
           rsi14 >= 52 &&
-          changePercent > 0
-        ) {
-          signal = 'BETA BREAKOUT';
-          grade = rvol >= 1.8 && rsi14 <= 70 ? 'A+ ELITE' : 'A HIGH QUALITY';
-          score = Math.min(95, Math.round(75 + rvol * 8 + (rsi14 > 60 ? 5 : 0)));
-        }
-        // 2. SMART SNIPER / V-SHAPE: Reversal from dip/oversold with green candle & volume
-        else if (
-          rsi14 >= 38 &&
+          changePercent > 0;
+
+        const isGAcc =
+          trend === 'UPTREND' &&
+          rsi14 >= 56 &&
+          rsi14 <= 74 &&
+          changePercent >= 0 &&
+          rvol >= 1.1;
+
+        const isGamma =
+          rsi14 >= 36 &&
           rsi14 <= 55 &&
-          currentPrice > currentOpen &&
-          changePercent > 0.5 &&
-          rvol >= 1.15 &&
-          currentPrice >= low20 * 1.02
-        ) {
-          signal = 'SMART SNIPER';
-          grade = 'A HIGH QUALITY';
-          score = Math.min(90, Math.round(72 + rvol * 7 + (currentPrice > ma20 ? 6 : 0)));
+          currentPrice >= low20 * 1.01 &&
+          currentPrice >= currentOpen &&
+          rvol >= 1.15;
+
+        const matchedScanners: string[] = [];
+        if (isGAcc) matchedScanners.push('G ACC');
+        if (isBreakout) matchedScanners.push('BREAKOUT');
+        if (isGamma) matchedScanners.push('GAMMA');
+
+        let signal: ScreenerItem['signal'] = 'FILTERED';
+        let grade: ScreenerItem['grade'] = 'FILTERED';
+        let score = 50;
+
+        if (matchedScanners.length > 0) {
+          signal = isBreakout ? 'BETA BREAKOUT' : isGAcc ? 'G ACC' : 'SMART GAMMA';
+          grade = matchedScanners.length > 1 ? 'A+ ELITE' : rvol >= 1.5 ? 'A HIGH QUALITY' : 'B WATCHLIST';
+          score = Math.min(98, Math.round(70 + matchedScanners.length * 10 + rvol * 5));
         }
-        // 3. PULLBACK / SWEET SPOT: Uptrend resting near MA20
-        else if (
-          trend === 'UPTREND' &&
-          Math.abs(currentPrice - ma20) / ma20 <= 0.025 &&
-          rsi14 >= 46 &&
-          rsi14 <= 58
-        ) {
-          signal = 'PULLBACK';
-          grade = 'B WATCHLIST';
-          score = 80;
-        }
-        // 4. G ACC: Strong continuous momentum
-        else if (
-          trend === 'UPTREND' &&
-          rsi14 >= 58 &&
-          rsi14 <= 72 &&
-          changePercent > 0 &&
-          rvol >= 1.1
-        ) {
-          signal = 'G ACC';
-          grade = 'B WATCHLIST';
-          score = 78;
-        }
+
+        const confluence = {
+          count: matchedScanners.length,
+          isConfluence: matchedScanners.length > 1,
+          scanners: matchedScanners,
+          label: matchedScanners.length > 1 ? `${matchedScanners.length}X CONFLUENCE` : '',
+        };
 
         // Calculate Buy Grid and Risk/Reward
         const buy1 = currentPrice;
@@ -291,6 +283,7 @@ export async function runKompas100Screener(forceRefresh = false): Promise<Screen
           signal,
           grade,
           score,
+          confluence: confluence.count > 0 ? confluence : undefined,
           buyGrid: {
             buy1,
             buy2,
@@ -319,7 +312,7 @@ export async function runKompas100Screener(forceRefresh = false): Promise<Screen
     }
 
     // Polite delay between batches
-    if (i + BATCH_SIZE < KOMPAS_100_UNIVERSE.length) {
+    if (i + BATCH_SIZE < TARGET_UNIVERSE.length) {
       await sleep(BATCH_DELAY);
     }
   }

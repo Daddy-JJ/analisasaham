@@ -1,4 +1,4 @@
-import { KOMPAS_100_UNIVERSE, Kompas100Stock } from './kompas100';
+import { KOMPAS_100_UNIVERSE, type Kompas100Stock } from './kompas100';
 
 export interface ScreenerItem {
   ticker: string;
@@ -28,6 +28,8 @@ export interface ScreenerItem {
   buyGrid: {
     buy1: number;
     buy2: number;
+    buy3?: number;
+    buy4?: number;
     stopLoss: number;
     target1: number;
     target2: number;
@@ -37,6 +39,9 @@ export interface ScreenerItem {
     tp2Percent?: number;
     rewardRiskTp2?: string;
   };
+  logicNotes?: string;
+  strategy?: string;
+  activeSignals?: string[];
   confluence?: {
     count: number;
     isConfluence: boolean;

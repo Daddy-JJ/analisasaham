@@ -19,6 +19,7 @@ export interface StockQuoteData {
   volumeRatio?: number;
   csvHistory: string;
   latestDate: string;
+  dataSource?: string;
   bars?: { time: string; open: number; high: number; low: number; close: number; volume: number }[];
 }
 
@@ -38,14 +39,14 @@ export function cleanDisplayTicker(symbol: string): string {
   return symbol.replace('.JK', '');
 }
 
-function calculateSMA(data: number[], window: number): number | undefined {
+export function calculateSMA(data: number[], window: number): number | undefined {
   if (data.length < window) return undefined;
   const slice = data.slice(-window);
   const sum = slice.reduce((acc, val) => acc + val, 0);
   return Number((sum / window).toFixed(2));
 }
 
-function calculateRSI(closes: number[], period = 14): number | undefined {
+export function calculateRSI(closes: number[], period = 14): number | undefined {
   if (closes.length < period + 1) return undefined;
   
   let gains = 0;
@@ -189,6 +190,7 @@ export async function fetchStockData(tickerInput: string): Promise<StockQuoteDat
     volumeRatio,
     csvHistory,
     latestDate: latestBar.date,
+    dataSource: 'yahoo-fallback',
     bars: validBars.map((b) => ({
       time: b.date,
       open: b.open,

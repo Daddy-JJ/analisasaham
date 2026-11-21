@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { fetchIdxTickerData, formatIdxBroksumToText } from '@/lib/idx-terminal';
+import { fetchPrimaryBroksum } from '@/lib/maxlong-client';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,22 +13,15 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const data = await fetchIdxTickerData(ticker);
-    if (!data) {
-      return NextResponse.json(
-        { ok: false, message: `Data Broker Summary / Bandarmologi untuk ${ticker.toUpperCase()} tidak ditemukan atau server IDX sedang offline.` },
-        { status: 404 }
-      );
-    }
-
-    const broksumText = formatIdxBroksumToText(data);
+    const result = await fetchPrimaryBroksum(ticker);
 
     return NextResponse.json(
       {
         ok: true,
-        ticker: data.ticker,
-        data,
-        broksumText,
+        source: result.source,
+        ticker: result.data.ticker,
+        data: result.data,
+        broksumText: result.broksumText,
       },
       {
         headers: {

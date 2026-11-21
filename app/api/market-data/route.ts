@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { fetchStockData } from '@/lib/yahoo-finance';
+import { fetchPrimaryStockData } from '@/lib/maxlong-client';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,10 +15,11 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const data = await fetchStockData(ticker);
+    const data = await fetchPrimaryStockData(ticker);
     return NextResponse.json(
       {
         ok: true,
+        source: data.dataSource || 'maxlong-official',
         data,
       },
       {
@@ -32,7 +33,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(
       {
         ok: false,
-        message: error.message || 'Gagal mengambil data dari Yahoo Finance.',
+        message: error.message || 'Gagal mengambil data pasar saham.',
       },
       { status: 500 }
     );

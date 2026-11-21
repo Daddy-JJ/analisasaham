@@ -75,3 +75,35 @@ test('Elliott Wave: downtrend guard prevents wave collapse to 1 IDR', () => {
   const p3Spread = analysis.p3.price - analysis.p2.price;
   assert.ok(p3Spread > 20, `P3 target spread should be realistic (>20 IDR), got ${p3Spread}`);
 });
+
+test('Elliott Wave: fresh breakout at latest bar projects anticipated Wave 2 pullback without zero drop collapse', () => {
+  const bars: BarData[] = [];
+  const baseDate = new Date('2026-01-01');
+
+  // Continuous rally where the peak P1 occurs at the very last bar
+  for (let i = 0; i < 40; i++) {
+    const d = new Date(baseDate);
+    d.setDate(d.getDate() + i);
+    const dateStr = d.toISOString().split('T')[0];
+    const price = 1000 + i * 25; // Continuous rise from 1000 to 1975
+
+    bars.push({
+      time: dateStr,
+      open: price - 5,
+      high: price + 10,
+      low: price - 10,
+      close: price,
+      volume: 20000,
+    });
+  }
+
+  const latestPrice = bars[bars.length - 1].close;
+  const analysis = calculateElliottWaveProjections(bars, 'BREAKOUT', latestPrice);
+
+  assert.ok(analysis, 'Analysis should succeed on fresh breakout');
+  assert.equal(analysis.activeWave, 'WAVE_1_ORIGIN', 'Active wave should be WAVE_1_ORIGIN when peak is on latest bar');
+  assert.ok(analysis.p2.price < analysis.p1.price, 'P2 price must be lower than P1 peak (Wave 2 pullback)');
+  assert.ok(analysis.p2.isProjected, 'P2 should be marked as projected');
+  assert.ok(analysis.wave1Length > 0, 'Wave 1 length must be positive');
+  assert.ok(analysis.p3.price > analysis.p1.price, 'Wave 3 target must exceed Wave 1 peak');
+});

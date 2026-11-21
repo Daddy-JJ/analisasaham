@@ -211,7 +211,7 @@ function TradingPlanCardComponent({
       </div>
 
       <div className="mt-3 text-[10px] text-slate-500 text-center">
-        Data realtime/EOD diperbarui: {stockData.latestDate} via Yahoo Finance
+        Data realtime/EOD diperbarui: {stockData.latestDate} via {stockData.dataSource === 'maxlong-official' ? 'Maxlong Official' : 'Yahoo Finance'}
       </div>
     </div>
   );

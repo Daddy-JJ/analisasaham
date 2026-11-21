@@ -161,9 +161,15 @@ function calculateRSI(closes: number[], period = 14): number {
 
 export async function runKompas100Screener(forceRefresh = false): Promise<ScreenerResult> {
   const todayStr = new Date().toISOString().split('T')[0];
+  const CACHE_TTL_MS = 15 * 60 * 1000; // 15-minute TTL to prevent stale pre-market prices
 
-  // Return cached result if already scanned today and not force refreshed
-  if (!forceRefresh && cachedScreener && cachedScreener.date === todayStr) {
+  // Return cached result if scanned within 15 mins today and not force refreshed
+  if (
+    !forceRefresh &&
+    cachedScreener &&
+    cachedScreener.date === todayStr &&
+    Date.now() - cachedScreener.timestamp < CACHE_TTL_MS
+  ) {
     return {
       ...cachedScreener.result,
       isCached: true,

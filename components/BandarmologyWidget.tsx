@@ -250,7 +250,7 @@ function BandarmologyWidgetComponent({
             </div>
             <div className="space-y-1 mt-1.5">
               {data.topBuyers.slice(0, 3).map((b, idx) => (
-                <div key={idx} className="flex items-center justify-between text-[11px] font-mono">
+                <div key={idx} className="flex items-center justify-between text-[11px] font-mono tabular-nums">
                   <div className="flex items-center gap-1 truncate">
                     <span className="text-slate-200 font-bold">{b.code}</span>
                     {b.isForeign && (
@@ -275,7 +275,7 @@ function BandarmologyWidgetComponent({
             </div>
             <div className="space-y-1 mt-1.5">
               {data.topSellers.slice(0, 3).map((s, idx) => (
-                <div key={idx} className="flex items-center justify-between text-[11px] font-mono">
+                <div key={idx} className="flex items-center justify-between text-[11px] font-mono tabular-nums">
                   <div className="flex items-center gap-1 truncate">
                     <span className="text-slate-200 font-bold">{s.code}</span>
                     {s.isForeign && (

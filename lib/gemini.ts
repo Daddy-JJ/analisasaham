@@ -10,10 +10,10 @@ export interface ChatMessage {
 }
 
 export const SUPPORTED_MODELS = [
-  process.env.GEMINI_MODEL || 'gemini-3.8-flash',
-  'gemini-3.8-flash',
-  'gemini-3.5-flash',
-  'gemini-3.1-flash-lite',
+  process.env.GEMINI_MODEL || 'gemini-2.0-flash',
+  'gemini-2.0-flash',
+  'gemini-1.5-flash',
+  'gemini-1.5-flash-8b',
 ];
 
 export function getGeminiModel(modelName?: string) {
@@ -22,7 +22,7 @@ export function getGeminiModel(modelName?: string) {
     throw new Error('GEMINI_API_KEY belum dikonfigurasi di Environment Variables (.env.local / Vercel).');
   }
 
-  const selectedModel = modelName || process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+  const selectedModel = modelName || process.env.GEMINI_MODEL || 'gemini-2.0-flash';
   const genAI = new GoogleGenerativeAI(apiKey);
 
   return genAI.getGenerativeModel({
@@ -89,12 +89,32 @@ export function buildContextPrompt(
   if (maxlongData) {
     context += `\n--- DATA LIVE RESMI MAXLONG EOD / BANDARMOLOGY (TOKEN AUTO-REFRESH) ---\n`;
     context += `Data terverifikasi langsung dari server Maxlong:\n`;
-    context += typeof maxlongData === 'string' ? maxlongData : JSON.stringify(maxlongData, null, 2);
+    if (typeof maxlongData === 'string') {
+      context += maxlongData.slice(0, 4000);
+    } else {
+      // Focus on `latest` and recent streak/flow summary instead of dumping 230+ days of history
+      const factorSummary = {
+        ticker: maxlongData.ticker || maxlongData.latest?.ticker,
+        latest: maxlongData.latest || maxlongData,
+        recentDays: Array.isArray(maxlongData.records)
+          ? maxlongData.records.slice(-5).map((r: any) => ({
+              date: r.date,
+              close: r.close,
+              bandarSide: r.bandarSide,
+              bandarValue: r.bandarValue,
+              netForeignValue: r.netForeignValue,
+              brokerConcentrationPct: r.brokerConcentrationPct,
+            }))
+          : undefined,
+      };
+      context += JSON.stringify(factorSummary, null, 2);
+    }
     context += `\n--- AKHIR DATA RESMI MAXLONG ---\n\n`;
   }
 
   if (stockData) {
-    context += `\n--- DATA PASAR NYATA DARI YAHOO FINANCE ---\n`;
+    const sourceLabel = stockData.dataSource === 'maxlong-official' ? 'MAXLONG EOD OFFICIAL' : 'YAHOO FINANCE';
+    context += `\n--- DATA PASAR NYATA (${sourceLabel}) ---\n`;
     context += `Ticker: ${stockData.tickerClean} (${stockData.symbol})\n`;
     context += `Nama Emiten: ${stockData.name}\n`;
     context += `Tanggal Data Terakhir: ${stockData.latestDate}\n`;

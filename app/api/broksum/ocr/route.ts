@@ -5,10 +5,10 @@ import { parseBroksumText } from '@/lib/broksum-parser';
 export const dynamic = 'force-dynamic';
 
 const OCR_MODELS = [
-  process.env.GEMINI_MODEL || 'gemini-3.8-flash',
-  'gemini-3.8-flash',
-  'gemini-3.5-flash',
-  'gemini-3.1-flash-lite',
+  process.env.GEMINI_MODEL || 'gemini-2.0-flash',
+  'gemini-2.0-flash',
+  'gemini-1.5-flash',
+  'gemini-1.5-flash-8b',
 ];
 
 const AUTO_OCR_PROMPT = `You are an expert financial OCR assistant specialized in Indonesian stock market screenshots from apps like Stockbit, IPOT, Mirae Asset, RTI Business, and Neo HOTS.
@@ -138,6 +138,14 @@ export async function POST(request: NextRequest) {
         mimeType = match[1];
         base64Data = match[2];
       }
+    }
+
+    // Guard payload size: reject images larger than 5MB to prevent memory bloat
+    if (base64Data.length > 5 * 1024 * 1024) {
+      return NextResponse.json(
+        { ok: false, message: 'Ukuran file screenshot terlalu besar (maksimal 5MB).' },
+        { status: 400 }
+      );
     }
 
     const genAI = new GoogleGenerativeAI(apiKey);

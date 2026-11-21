@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getGeminiModel, buildContextPrompt, SUPPORTED_MODELS } from '@/lib/gemini';
-import { fetchStockData, normalizeTicker, StockQuoteData } from '@/lib/yahoo-finance';
-import { fetchBandarmologyFactors } from '@/lib/maxlong-client';
-import { fetchIdxTickerData, formatIdxBroksumToText, IdxBandarmologyData } from '@/lib/idx-terminal';
+import { normalizeTicker, type StockQuoteData } from '@/lib/yahoo-finance';
+import { fetchPrimaryStockData, fetchBandarmologyFactors } from '@/lib/maxlong-client';
+import { fetchIdxTickerData, formatIdxBroksumToText, type IdxBandarmologyData } from '@/lib/idx-terminal';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,7 +38,7 @@ export async function POST(request: NextRequest) {
 
     if (resolvedTicker) {
       try {
-        stockData = await fetchStockData(resolvedTicker);
+        stockData = await fetchPrimaryStockData(resolvedTicker);
       } catch (err: any) {
         console.warn(`Could not fetch data for ticker ${resolvedTicker}:`, err.message);
       }
@@ -104,36 +104,57 @@ export async function POST(request: NextRequest) {
     const encoder = new TextEncoder();
     const stream = new ReadableStream({
       async start(controller) {
+        let isClosed = false;
+        const safeEnqueue = (payload: string): boolean => {
+          if (isClosed || controller.desiredSize === null) return false;
+          try {
+            controller.enqueue(encoder.encode(payload));
+            return true;
+          } catch {
+            isClosed = true;
+            return false;
+          }
+        };
+
         if (stockData) {
           const { csvHistory, ...safeStockData } = stockData;
           const metaPayload = JSON.stringify({
             type: 'meta',
             stockData: safeStockData,
           });
-          controller.enqueue(encoder.encode(`event: meta\ndata: ${metaPayload}\n\n`));
+          safeEnqueue(`event: meta\ndata: ${metaPayload}\n\n`);
         }
 
         try {
           for await (const chunk of streamResult.stream) {
+            if (isClosed || controller.desiredSize === null) break;
             const chunkText = chunk.text();
             if (chunkText) {
               const dataPayload = JSON.stringify({
                 type: 'text',
                 content: chunkText,
               });
-              controller.enqueue(encoder.encode(`event: text\ndata: ${dataPayload}\n\n`));
+              if (!safeEnqueue(`event: text\ndata: ${dataPayload}\n\n`)) {
+                break;
+              }
             }
           }
-          controller.enqueue(encoder.encode(`event: done\ndata: {}\n\n`));
+          safeEnqueue(`event: done\ndata: {}\n\n`);
         } catch (streamErr: any) {
           console.error('Streaming error during iteration:', streamErr);
           const errPayload = JSON.stringify({
             type: 'error',
             message: streamErr.message || 'Stream generation failed.',
           });
-          controller.enqueue(encoder.encode(`event: error\ndata: ${errPayload}\n\n`));
+          safeEnqueue(`event: error\ndata: ${errPayload}\n\n`);
         } finally {
-          controller.close();
+          if (!isClosed && controller.desiredSize !== null) {
+            try {
+              controller.close();
+            } catch {
+              // ignore if already closed by consumer
+            }
+          }
         }
       },
     });

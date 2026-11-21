@@ -141,19 +141,38 @@ export function calculateElliottWaveProjections(
   // Find Low 2 (P2 - pullback) after P1
   // Crucial: Wave 2 is the lowest point reached after P1 up to the current date!
   let p2Candidate: { index: number; time: string; price: number };
+  let isWave1Extending = false;
+  const minSwing = Math.max(5, Math.round(currentPrice * 0.03));
   const allBarsAfterP1 = validBars.slice(p1Candidate.index + 1);
+
   if (allBarsAfterP1.length > 0) {
     p2Candidate = allBarsAfterP1.reduce(
       (min, b, offset) => (b.low < min.price ? { index: p1Candidate.index + 1 + offset, time: b.time, price: b.low } : min),
       { index: p1Candidate.index + 1, time: allBarsAfterP1[0].time, price: allBarsAfterP1[0].low }
     );
+    // If the lowest bar after P1 is still at or above P1 (e.g. flat top or fresh high), anticipate pullback
+    if (p2Candidate.price >= p1Candidate.price) {
+      isWave1Extending = true;
+      const expectedDrop = Math.max(minSwing, Math.round((p1Candidate.price - p0Candidate.price) * 0.5));
+      p2Candidate = {
+        index: n - 1,
+        time: latestDate,
+        price: Math.max(p0Candidate.price + 1, p1Candidate.price - expectedDrop),
+      };
+    }
   } else {
-    p2Candidate = { index: n - 1, time: latestDate, price: currentPrice };
+    // Peak P1 is on the latest bar: Wave 1 is actively extending to fresh highs
+    isWave1Extending = true;
+    const rawLen = p1Candidate.price - p0Candidate.price;
+    const expectedDrop = Math.max(minSwing, Math.round((rawLen > 0 ? rawLen : minSwing) * 0.5));
+    p2Candidate = {
+      index: n - 1,
+      time: latestDate,
+      price: Math.max(p0Candidate.price + 1, p1Candidate.price - expectedDrop),
+    };
   }
 
   // Guard: P2 must not fall below P0 for a valid bull impulse.
-  // Minimum realistic swing: at least 3% of current price or 5 ticks to prevent wave collapse.
-  const minSwing = Math.max(5, Math.round(currentPrice * 0.03));
   if (p2Candidate.price <= p0Candidate.price) {
     // If it dropped below P0, reset P0 to P2 as a new higher low base
     p0Candidate = p2Candidate;
@@ -180,7 +199,11 @@ export function calculateElliottWaveProjections(
 
   const p0: WavePoint = { ...p0Candidate, label: '(0) Base', isProjected: false };
   const p1: WavePoint = { ...p1Candidate, label: '(1)', isProjected: false };
-  const p2: WavePoint = { ...p2Candidate, label: '(2)', isProjected: false };
+  const p2: WavePoint = {
+    ...p2Candidate,
+    label: isWave1Extending ? '(2) Proyeksi Pullback' : '(2)',
+    isProjected: isWave1Extending,
+  };
 
   // 3. Mathematical Calculations & Fibonacci Confluence
   const rawW1Length = p1.price - p0.price;
@@ -265,7 +288,10 @@ export function calculateElliottWaveProjections(
   let activeWave: ElliottWaveAnalysis['activeWave'] = 'WAVE_3_IMPULSE';
   let activeWaveLabel = 'Wave (3) Impulsif Sedang Berlangsung';
 
-  if (currentPrice < p0.price) {
+  if (isWave1Extending) {
+    activeWave = 'WAVE_1_ORIGIN';
+    activeWaveLabel = 'Wave (1) Sedang Membentuk Puncak Baru — Tunggu Retracement Wave (2)';
+  } else if (currentPrice < p0.price) {
     activeWave = 'ABC_CORRECTIVE';
     activeWaveLabel = 'Struktur Batal — Tembus di Bawah Wave 0';
   } else if (currentPrice <= p2.price) {

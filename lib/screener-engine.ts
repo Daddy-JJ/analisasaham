@@ -60,6 +60,113 @@ export interface ScreenerResult {
   cachedAt: string;
 }
 
+/**
+ * Normalizes a raw screener record (from Maxlong EOD API or IDX Terminal)
+ * into a strongly-typed ScreenerItem with buyGrid, confluence, and ratings.
+ */
+export function normalizeScreenerRecord(
+  r: any,
+  kompasMap: Map<string, Kompas100Stock>
+): ScreenerItem | null {
+  if (!r || r.activeSignal !== true) return null;
+
+  const primary = (r.signal || '').toUpperCase();
+  const activeSig = (
+    typeof r.activeSignals === 'string'
+      ? r.activeSignals
+      : Array.isArray(r.activeSignals)
+        ? r.activeSignals.join(' ')
+        : ''
+  ).toUpperCase();
+
+  const isTargetSignal =
+    primary === 'G ACC' ||
+    primary === 'BETA BREAKOUT' ||
+    primary === 'SMART GAMMA' ||
+    activeSig.includes('G ACC') ||
+    activeSig.includes('BETA BREAKOUT') ||
+    activeSig.includes('SMART GAMMA');
+
+  if (!isTargetSignal) return null;
+
+  const kompas = kompasMap.get(r.ticker);
+  const changePct = typeof r.changePct === 'number' ? r.changePct : 0;
+  const price = typeof r.price === 'number' ? r.price : 0;
+  const change = price * (changePct / 100);
+
+  // Classify scanners
+  const matchedScanners: string[] = [];
+  if (primary === 'G ACC' || activeSig.includes('G ACC') || primary.includes('GAMMA ACCUM')) {
+    matchedScanners.push('G ACC');
+  }
+  if (primary === 'BETA BREAKOUT' || activeSig.includes('BETA BREAKOUT') || primary.includes('BREAKOUT')) {
+    matchedScanners.push('BETA BREAKOUT');
+  }
+  if (primary === 'SMART GAMMA' || activeSig.includes('SMART GAMMA') || (primary.includes('GAMMA') && !matchedScanners.includes('G ACC'))) {
+    matchedScanners.push('SMART GAMMA');
+  }
+
+  const count = matchedScanners.length;
+  const isConfluence = count >= 2;
+  const confluenceLabel = isConfluence ? `${count}x CONFLUENCE` : 'SINGLE';
+
+  // Buy grid calculation & pass-through
+  const entry = r.buy1 || price;
+  const sl = r.stopLoss || Math.round(price * 0.9);
+  const tp1 = r.tp1 || Math.round(price * 1.15);
+  const tp2 = r.tp2 || Math.round(price * 1.3);
+
+  const riskPts = entry - sl;
+  const slPercent = r.riskBuy1Pct != null ? -Number(r.riskBuy1Pct) : (entry > 0 ? ((sl - entry) / entry) * 100 : -10);
+  const tp1Percent = r.upsideBuy1Pct != null ? Number(r.upsideBuy1Pct) : (entry > 0 ? ((tp1 - entry) / entry) * 100 : 15);
+  const tp2Percent = entry > 0 ? ((tp2 - entry) / entry) * 100 : 30;
+
+  const rr1Val = riskPts > 0 && tp1 > entry ? (tp1 - entry) / riskPts : null;
+  const rrTp1 = r.rewardRiskBuy1 != null ? `1:${Number(r.rewardRiskBuy1).toFixed(1)}` : (rr1Val !== null ? `1:${rr1Val.toFixed(1)}` : '-');
+  const rrTp2 = r.rewardRiskAvg != null ? `1:${Number(r.rewardRiskAvg).toFixed(1)}` : '-';
+
+  return {
+    ticker: r.ticker,
+    name: kompas?.name || `${r.ticker} Tbk`,
+    sector: kompas?.sector || r.structure || 'IDX Equity',
+    price,
+    change,
+    changePercent: changePct,
+    volume: r.volume || 0,
+    rvol: r.rvol || 1,
+    rsi14: r.rsi || 50,
+    ma20: r.ema21 || 0,
+    ma50: r.ema50 || 0,
+    trend: r.trend === 'UPTREND' ? 'UPTREND' : r.trend === 'DOWNTREND' ? 'DOWNTREND' : 'SIDEWAYS',
+    signal: (r.signal || 'WATCHLIST') as any,
+    grade: (r.score || 0) >= 5200 ? 'A+ ELITE' : (r.score || 0) >= 4500 ? 'A HIGH QUALITY' : 'B WATCHLIST',
+    score: r.score || 0,
+    logicNotes: r.logicNotes,
+    strategy: r.strategy,
+    activeSignals: Array.isArray(r.activeSignals) ? r.activeSignals : (typeof r.activeSignals === 'string' ? [r.activeSignals] : []),
+    buyGrid: {
+      buy1: entry,
+      buy2: r.buy2 || Math.round(price * 0.96),
+      buy3: r.buy3,
+      buy4: r.buy4,
+      stopLoss: sl,
+      target1: tp1,
+      target2: tp2,
+      rewardRisk: rrTp1,
+      slPercent,
+      tp1Percent,
+      tp2Percent,
+      rewardRiskTp2: rrTp2,
+    },
+    confluence: {
+      count,
+      isConfluence,
+      scanners: matchedScanners,
+      label: confluenceLabel,
+    },
+  };
+}
+
 // In-Memory Daily Cache
 let cachedScreener: {
   date: string;

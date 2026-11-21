@@ -4,7 +4,7 @@
  */
 
 import { KOMPAS_100_UNIVERSE } from './kompas100';
-import type { ScreenerItem, ScreenerResult } from './screener-engine';
+import { normalizeScreenerRecord, type ScreenerItem, type ScreenerResult } from './screener-engine';
 
 export interface IdxBrokerRecord {
   code: string;
@@ -273,106 +273,13 @@ export async function fetchLiveMaxlongScreener(): Promise<ScreenerResult | null>
     }
 
     const kompasMap = new Map(KOMPAS_100_UNIVERSE.map((k) => [k.ticker, k]));
-    const targetSignalSet = new Set(['G ACC', 'BETA BREAKOUT', 'SMART GAMMA']);
-
-    // 1. Single-pass O(N) filter & map: process ONLY qualifying active records
     const targetActiveItems: ScreenerItem[] = [];
 
     for (const r of json.records) {
-      if (!r || r.activeSignal !== true) continue;
-
-      const primary = (r.signal || '').toUpperCase();
-      const activeSig = (r.activeSignals || '').toUpperCase();
-      const isTargetSignal =
-        targetSignalSet.has(primary) ||
-        activeSig.includes('G ACC') ||
-        activeSig.includes('BETA BREAKOUT') ||
-        activeSig.includes('SMART GAMMA');
-
-      if (!isTargetSignal) continue;
-
-      const kompas = kompasMap.get(r.ticker);
-      const changePct = typeof r.changePct === 'number' ? r.changePct : 0;
-      const price = typeof r.price === 'number' ? r.price : 0;
-      const change = price * (changePct / 100);
-
-      // Detect which of the 3 target scanners qualify strictly based on authentic scanner signals:
-      const matchedScanners: string[] = [];
-
-      // Scanner 1: G ACC (Gamma Accumulation)
-      const isGAcc = primary === 'G ACC' || activeSig.includes('G ACC');
-      if (isGAcc) {
-        matchedScanners.push('G ACC');
+      const item = normalizeScreenerRecord(r, kompasMap);
+      if (item) {
+        targetActiveItems.push(item);
       }
-
-      // Scanner 2: Breakout (Beta Breakout)
-      const isBreakout = primary === 'BETA BREAKOUT' || activeSig.includes('BETA BREAKOUT');
-      if (isBreakout) {
-        matchedScanners.push('BETA BREAKOUT');
-      }
-
-      // Scanner 3: Gamma (Smart Gamma)
-      const isGamma = primary === 'SMART GAMMA' || activeSig.includes('SMART GAMMA');
-      if (isGamma) {
-        matchedScanners.push('SMART GAMMA');
-      }
-
-      const count = matchedScanners.length;
-      const isConfluence = count >= 2;
-      const confluenceLabel = isConfluence ? `${count}x CONFLUENCE` : 'SINGLE';
-
-      const entry = r.buy1 || price;
-      const sl = r.stopLoss || Math.round(price * 0.90);
-      const tp1 = r.tp1 || Math.round(price * 1.15);
-      const tp2 = r.tp2 || Math.round(price * 1.30);
-
-      const riskPts = entry - sl;
-      const slPercent = entry > 0 ? ((sl - entry) / entry) * 100 : -10;
-      const tp1Percent = entry > 0 ? ((tp1 - entry) / entry) * 100 : 15;
-      const tp2Percent = entry > 0 ? ((tp2 - entry) / entry) * 100 : 30;
-
-      // Calculate R:R mathematically with exact risk and reward validation
-      const rr1Val = riskPts > 0 && tp1 > entry ? (tp1 - entry) / riskPts : null;
-      const rr2Val = riskPts > 0 && tp2 > entry ? (tp2 - entry) / riskPts : null;
-
-      const rrTp1 = rr1Val !== null ? `1:${rr1Val.toFixed(1)}` : '-';
-      const rrTp2 = rr2Val !== null ? `1:${rr2Val.toFixed(1)}` : '-';
-
-      targetActiveItems.push({
-        ticker: r.ticker,
-        name: kompas?.name || `${r.ticker} Tbk`,
-        sector: kompas?.sector || r.structure || 'IDX Equity',
-        price,
-        change,
-        changePercent: changePct,
-        volume: r.volume || 0,
-        rvol: r.rvol || 1,
-        rsi14: r.rsi || 50,
-        ma20: r.ema21 || 0,
-        ma50: r.ema50 || 0,
-        trend: r.trend === 'UPTREND' ? 'UPTREND' : r.trend === 'DOWNTREND' ? 'DOWNTREND' : 'SIDEWAYS',
-        signal: (r.signal || 'WATCHLIST') as any,
-        grade: (r.score || 0) >= 5200 ? 'A+ ELITE' : (r.score || 0) >= 4500 ? 'A HIGH QUALITY' : 'B WATCHLIST',
-        score: r.score || 0,
-        buyGrid: {
-          buy1: entry,
-          buy2: r.buy2 || Math.round(price * 0.96),
-          stopLoss: sl,
-          target1: tp1,
-          target2: tp2,
-          rewardRisk: rrTp1,
-          slPercent,
-          tp1Percent,
-          tp2Percent,
-          rewardRiskTp2: rrTp2,
-        },
-        confluence: {
-          count,
-          isConfluence,
-          scanners: matchedScanners,
-          label: confluenceLabel,
-        },
-      });
     }
 
     // Sort: Confluence count descending (3x -> 2x -> 1x), then score descending

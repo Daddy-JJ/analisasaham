@@ -32,7 +32,12 @@ export async function GET(request: NextRequest) {
   } catch (error: any) {
     return NextResponse.json(
       { ok: false, message: error.message || 'Gagal mengambil data live broker summary.' },
-      { status: 500 }
+      {
+        status: 500,
+        headers: {
+          'Cache-Control': 'no-store, no-cache, must-revalidate',
+        },
+      }
     );
   }
 }

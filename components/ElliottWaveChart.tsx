@@ -36,6 +36,10 @@ function ElliottWaveChartComponent({
 }: ElliottWaveChartProps) {
   const chartContainerRef = useRef<HTMLDivElement>(null);
   const chartInstanceRef = useRef<any>(null);
+  const candleSeriesRef = useRef<any>(null);
+  const volumeSeriesRef = useRef<any>(null);
+  const projLineSeriesRef = useRef<any>(null);
+  const priceLinesRef = useRef<any[]>([]);
 
   // User Interactive Toggles
   const [showProjection, setShowProjection] = useState(true);
@@ -69,6 +73,10 @@ function ElliottWaveChartComponent({
           // ignore cleanup errors
         }
         chartInstanceRef.current = null;
+        candleSeriesRef.current = null;
+        volumeSeriesRef.current = null;
+        projLineSeriesRef.current = null;
+        priceLinesRef.current = [];
       }
       container.innerHTML = '';
 
@@ -105,7 +113,7 @@ function ElliottWaveChartComponent({
           borderColor: 'rgba(30, 41, 59, 0.8)',
           scaleMargins: {
             top: 0.1,
-            bottom: showVolume ? 0.25 : 0.1,
+            bottom: 0.25,
           },
         },
         timeScale: {
@@ -133,10 +141,8 @@ function ElliottWaveChartComponent({
               if (!res) return null;
               let max = res.priceRange.maxValue;
               let min = res.priceRange.minValue;
-              if (showProjection && ew) {
-                max = Math.max(max, ew.p3.price * 1.03, ew.p5.price * 1.05);
-              }
               if (ew) {
+                max = Math.max(max, ew.p3.price * 1.03, ew.p5.price * 1.05);
                 min = Math.max(1, Math.min(min, ew.invalidationLevel * 0.96, ew.p0.price * 0.96));
               }
               return {
@@ -160,10 +166,8 @@ function ElliottWaveChartComponent({
               if (!res) return null;
               let max = res.priceRange.maxValue;
               let min = res.priceRange.minValue;
-              if (showProjection && ew) {
-                max = Math.max(max, ew.p3.price * 1.03, ew.p5.price * 1.05);
-              }
               if (ew) {
+                max = Math.max(max, ew.p3.price * 1.03, ew.p5.price * 1.05);
                 min = Math.max(1, Math.min(min, ew.invalidationLevel * 0.96, ew.p0.price * 0.96));
               }
               return {
@@ -175,6 +179,8 @@ function ElliottWaveChartComponent({
               };
             },
           });
+
+      candleSeriesRef.current = candleSeries;
 
       // Defensive helper: guarantee strictly unique & ascending time values for Lightweight Charts
       const ensureStrictAscending = <T extends { time: string }>(items: T[]): T[] => {
@@ -198,39 +204,41 @@ function ElliottWaveChartComponent({
       candleSeries.setData(candleData);
 
       // 3. Volume Histogram Series (Dedicated volume scale so it doesn't affect price axis)
-      if (showVolume) {
-        const volumeSeries = (chart as any).addHistogramSeries
-          ? (chart as any).addHistogramSeries({
-              priceFormat: { type: 'volume' },
-              priceScaleId: 'volume',
-            })
-          : chart.addSeries(lc.HistogramSeries, {
-              priceFormat: { type: 'volume' },
-              priceScaleId: 'volume',
-            });
+      const volumeSeries = (chart as any).addHistogramSeries
+        ? (chart as any).addHistogramSeries({
+            priceFormat: { type: 'volume' },
+            priceScaleId: 'volume',
+            visible: showVolume,
+          })
+        : chart.addSeries(lc.HistogramSeries, {
+            priceFormat: { type: 'volume' },
+            priceScaleId: 'volume',
+            visible: showVolume,
+          });
 
-        try {
-          if (chart.priceScale('volume')) {
-            chart.priceScale('volume').applyOptions({
-              scaleMargins: {
-                top: 0.8,
-                bottom: 0,
-              },
-            });
-          }
-        } catch (e) {
-          // fallback if custom priceScale isn't available
+      volumeSeriesRef.current = volumeSeries;
+
+      try {
+        if (chart.priceScale('volume')) {
+          chart.priceScale('volume').applyOptions({
+            scaleMargins: {
+              top: 0.8,
+              bottom: 0,
+            },
+          });
         }
-
-        const volumeData = ensureStrictAscending(
-          stockData.bars!.map((b) => ({
-            time: b.time,
-            value: b.volume,
-            color: b.close >= b.open ? 'rgba(16, 185, 129, 0.25)' : 'rgba(244, 63, 94, 0.25)',
-          }))
-        );
-        volumeSeries.setData(volumeData);
+      } catch (e) {
+        // fallback if custom priceScale isn't available
       }
+
+      const volumeData = ensureStrictAscending(
+        stockData.bars!.map((b) => ({
+          time: b.time,
+          value: b.volume,
+          color: b.close >= b.open ? 'rgba(16, 185, 129, 0.25)' : 'rgba(244, 63, 94, 0.25)',
+        }))
+      );
+      volumeSeries.setData(volumeData);
 
       // 4. Historical Wave Path (Solid Line Connecting 0 -> 1 -> 2 -> Current)
       const histLineSeries = (chart as any).addLineSeries
@@ -250,24 +258,24 @@ function ElliottWaveChartComponent({
       histLineSeries.setData(ensureStrictAscending(ew.historicalPath));
 
       // 5. Projected Wave Path (Dashed Line Connecting Current -> 3 -> 4 -> 5)
-      let projLineSeries: any = null;
-      if (showProjection) {
-        projLineSeries = (chart as any).addLineSeries
-          ? (chart as any).addLineSeries({
-              color: '#a855f7', // Purple Neon
-              lineWidth: 2,
-              lineStyle: lc.LineStyle.Dashed,
-              title: 'Proyeksi Elliott Wave',
-            })
-          : chart.addSeries(lc.LineSeries, {
-              color: '#a855f7',
-              lineWidth: 2,
-              lineStyle: lc.LineStyle.Dashed,
-              title: 'Proyeksi Elliott Wave',
-            });
+      const projLineSeries = (chart as any).addLineSeries
+        ? (chart as any).addLineSeries({
+            color: '#a855f7', // Purple Neon
+            lineWidth: 2,
+            lineStyle: lc.LineStyle.Dashed,
+            title: 'Proyeksi Elliott Wave',
+            visible: showProjection,
+          })
+        : chart.addSeries(lc.LineSeries, {
+            color: '#a855f7',
+            lineWidth: 2,
+            lineStyle: lc.LineStyle.Dashed,
+            title: 'Proyeksi Elliott Wave',
+            visible: showProjection,
+          });
 
-        projLineSeries.setData(ensureStrictAscending(ew.projectedPath));
-      }
+      projLineSeries.setData(ensureStrictAscending(ew.projectedPath));
+      projLineSeriesRef.current = projLineSeries;
 
       // 6. Wave Markers on historical & projected points
       const histMarkers: any[] = [
@@ -310,50 +318,48 @@ function ElliottWaveChartComponent({
       }
 
       // Set projection markers on projLineSeries with clean spacing
-      if (showProjection && projLineSeries) {
-        const projMarkers: any[] = [
-          {
-            time: ew.p3.time,
-            position: 'aboveBar',
-            color: '#10b981',
-            shape: 'arrowDown',
-            text: `(3) Target ${formatDotNumber(ew.p3.price)}`,
-            size: 1.5,
-          },
-          {
-            time: ew.p4.time,
-            position: 'belowBar',
-            color: '#f59e0b',
-            shape: 'arrowUp',
-            text: `(4) Pullback ${formatDotNumber(ew.p4.price)}`,
-            size: 1.5,
-          },
-          {
-            time: ew.p5.time,
-            position: 'aboveBar',
-            color: '#a855f7',
-            shape: 'arrowDown',
-            text: `(5) Finale ${formatDotNumber(ew.p5.price)}`,
-            size: 1.5,
-          },
-        ];
+      const projMarkers: any[] = [
+        {
+          time: ew.p3.time,
+          position: 'aboveBar',
+          color: '#10b981',
+          shape: 'arrowDown',
+          text: `(3) Target ${formatDotNumber(ew.p3.price)}`,
+          size: 1.5,
+        },
+        {
+          time: ew.p4.time,
+          position: 'belowBar',
+          color: '#f59e0b',
+          shape: 'arrowUp',
+          text: `(4) Pullback ${formatDotNumber(ew.p4.price)}`,
+          size: 1.5,
+        },
+        {
+          time: ew.p5.time,
+          position: 'aboveBar',
+          color: '#a855f7',
+          shape: 'arrowDown',
+          text: `(5) Finale ${formatDotNumber(ew.p5.price)}`,
+          size: 1.5,
+        },
+      ];
 
-        try {
-          const cleanProjMarkers = ensureStrictAscending(projMarkers);
-          if (typeof (lc as any).createSeriesMarkers === 'function') {
-            (lc as any).createSeriesMarkers(projLineSeries, cleanProjMarkers);
-          } else if (typeof projLineSeries.setMarkers === 'function') {
-            projLineSeries.setMarkers(cleanProjMarkers);
-          }
-        } catch (e) {
-          console.warn('Projection marker render note:', e);
+      try {
+        const cleanProjMarkers = ensureStrictAscending(projMarkers);
+        if (typeof (lc as any).createSeriesMarkers === 'function') {
+          (lc as any).createSeriesMarkers(projLineSeries, cleanProjMarkers);
+        } else if (typeof projLineSeries.setMarkers === 'function') {
+          projLineSeries.setMarkers(cleanProjMarkers);
         }
+      } catch (e) {
+        console.warn('Projection marker render note:', e);
       }
 
       // 7. Horizontal PriceLines (Fibonacci Targets & Invalidation)
+      priceLinesRef.current = [];
       if (showFibLevels) {
-        // Target Wave 3 (1.618 Fib)
-        candleSeries.createPriceLine({
+        const p3Line = candleSeries.createPriceLine({
           price: ew.p3.price,
           color: '#10b981',
           lineWidth: 2,
@@ -361,9 +367,7 @@ function ElliottWaveChartComponent({
           axisLabelVisible: true,
           title: `🎯 Target W3: Fib 1.618 (Rp ${formatDotNumber(ew.p3.price)})`,
         });
-
-        // Target Wave 5 (Parity 1.0 Fib)
-        candleSeries.createPriceLine({
+        const p5Line = candleSeries.createPriceLine({
           price: ew.p5.price,
           color: '#a855f7',
           lineWidth: 2,
@@ -371,9 +375,7 @@ function ElliottWaveChartComponent({
           axisLabelVisible: true,
           title: `🎯 Target W5: Fib 1.0 (Rp ${formatDotNumber(ew.p5.price)})`,
         });
-
-        // Invalidation Level (Red Line)
-        candleSeries.createPriceLine({
+        const invLine = candleSeries.createPriceLine({
           price: ew.invalidationLevel,
           color: '#f43f5e',
           lineWidth: 2,
@@ -381,9 +383,7 @@ function ElliottWaveChartComponent({
           axisLabelVisible: true,
           title: `⛔ Invalidation / SL (Rp ${formatDotNumber(ew.invalidationLevel)})`,
         });
-
-        // Golden Ratio 61.8% of Wave 1
-        candleSeries.createPriceLine({
+        const fibLine = candleSeries.createPriceLine({
           price: ew.goldenRatioInflection,
           color: '#f59e0b',
           lineWidth: 1,
@@ -391,6 +391,7 @@ function ElliottWaveChartComponent({
           axisLabelVisible: true,
           title: `Area Golden Ratio 61.8% (Rp ${formatDotNumber(ew.goldenRatioInflection)})`,
         });
+        priceLinesRef.current = [p3Line, p5Line, invLine, fibLine];
       }
 
       // Fit content nicely
@@ -421,9 +422,83 @@ function ElliottWaveChartComponent({
           // ignore
         }
         chartInstanceRef.current = null;
+        candleSeriesRef.current = null;
+        volumeSeriesRef.current = null;
+        projLineSeriesRef.current = null;
+        priceLinesRef.current = [];
       }
     };
-  }, [stockData, ew, showProjection, showFibLevels, showVolume, height]);
+  }, [stockData, ew, height]);
+
+  // Reactive toggle: Volume visibility without destroying chart
+  useEffect(() => {
+    if (volumeSeriesRef.current) {
+      try {
+        volumeSeriesRef.current.applyOptions({ visible: showVolume });
+      } catch {}
+    }
+  }, [showVolume]);
+
+  // Reactive toggle: Projection visibility without destroying chart
+  useEffect(() => {
+    if (projLineSeriesRef.current) {
+      try {
+        projLineSeriesRef.current.applyOptions({ visible: showProjection });
+      } catch {}
+    }
+  }, [showProjection]);
+
+  // Reactive toggle: Fibonacci PriceLines without destroying chart
+  useEffect(() => {
+    const candleSeries = candleSeriesRef.current;
+    if (!candleSeries || !ew) return;
+
+    // Remove existing price lines
+    priceLinesRef.current.forEach((line) => {
+      try {
+        candleSeries.removePriceLine(line);
+      } catch {}
+    });
+    priceLinesRef.current = [];
+
+    if (showFibLevels) {
+      try {
+        const p3Line = candleSeries.createPriceLine({
+          price: ew.p3.price,
+          color: '#10b981',
+          lineWidth: 2,
+          lineStyle: 2, // Dashed
+          axisLabelVisible: true,
+          title: `🎯 Target W3: Fib 1.618 (Rp ${formatDotNumber(ew.p3.price)})`,
+        });
+        const p5Line = candleSeries.createPriceLine({
+          price: ew.p5.price,
+          color: '#a855f7',
+          lineWidth: 2,
+          lineStyle: 2, // Dashed
+          axisLabelVisible: true,
+          title: `🎯 Target W5: Fib 1.0 (Rp ${formatDotNumber(ew.p5.price)})`,
+        });
+        const invLine = candleSeries.createPriceLine({
+          price: ew.invalidationLevel,
+          color: '#f43f5e',
+          lineWidth: 2,
+          lineStyle: 0, // Solid
+          axisLabelVisible: true,
+          title: `⛔ Invalidation / SL (Rp ${formatDotNumber(ew.invalidationLevel)})`,
+        });
+        const fibLine = candleSeries.createPriceLine({
+          price: ew.goldenRatioInflection,
+          color: '#f59e0b',
+          lineWidth: 1,
+          lineStyle: 1, // Dotted
+          axisLabelVisible: true,
+          title: `Area Golden Ratio 61.8% (Rp ${formatDotNumber(ew.goldenRatioInflection)})`,
+        });
+        priceLinesRef.current = [p3Line, p5Line, invLine, fibLine];
+      } catch {}
+    }
+  }, [showFibLevels, ew]);
 
   if (!stockData || !stockData.bars || stockData.bars.length === 0) {
     return (

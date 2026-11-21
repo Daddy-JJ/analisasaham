@@ -194,7 +194,7 @@ export async function POST(request: NextRequest) {
     console.error('Error in /api/broksum/ocr:', error);
     return NextResponse.json(
       { ok: false, message: error.message || 'Terjadi kesalahan saat memproses gambar.' },
-      { status: 500 }
+      { status: 500, headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' } }
     );
   }
 }

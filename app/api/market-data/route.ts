@@ -35,7 +35,12 @@ export async function GET(request: NextRequest) {
         ok: false,
         message: error.message || 'Gagal mengambil data pasar saham.',
       },
-      { status: 500 }
+      {
+        status: 500,
+        headers: {
+          'Cache-Control': 'no-store, no-cache, must-revalidate',
+        },
+      }
     );
   }
 }

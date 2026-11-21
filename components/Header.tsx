@@ -9,8 +9,6 @@ interface HeaderProps {
   onTriggerPhase: (phaseText: string) => void;
   onOpenBroksumModal: () => void;
   onOpenScreenerModal: () => void;
-  onOpenMaxlongModal?: () => void;
-  maxlongConnected?: boolean;
   hasBroksumData: boolean;
   isLoading: boolean;
 }
@@ -23,8 +21,6 @@ function HeaderComponent({
   onTriggerPhase,
   onOpenBroksumModal,
   onOpenScreenerModal,
-  onOpenMaxlongModal,
-  maxlongConnected = false,
   hasBroksumData,
   isLoading,
 }: HeaderProps) {

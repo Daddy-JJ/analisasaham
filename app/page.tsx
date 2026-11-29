@@ -51,6 +51,35 @@ function areContextsEqual(a: ChatSessionContext, b: ChatSessionContext): boolean
   return false;
 }
 
+type TerminalViewMode = 'split' | 'wave' | 'chart' | 'chat';
+
+const VIEW_TABS: Array<{ id: TerminalViewMode; label: string; activeClass: string; inactiveClass: string }> = [
+  {
+    id: 'split',
+    label: 'Split View (Chart + Chat)',
+    activeClass: 'bg-cyan-700/90 text-white shadow-sm shadow-cyan-950 font-semibold',
+    inactiveClass: 'text-slate-300 hover:text-white hover:bg-terminal-850',
+  },
+  {
+    id: 'wave',
+    label: 'Proyeksi Elliott Wave',
+    activeClass: 'bg-purple-600/90 text-white shadow-sm shadow-purple-950 font-semibold',
+    inactiveClass: 'text-purple-300 hover:text-white hover:bg-terminal-850',
+  },
+  {
+    id: 'chart',
+    label: 'TradingView Live',
+    activeClass: 'bg-amber-600/90 text-white shadow-sm shadow-amber-950 font-semibold',
+    inactiveClass: 'text-slate-300 hover:text-slate-100 hover:bg-terminal-850',
+  },
+  {
+    id: 'chat',
+    label: 'Analisa AI Pro',
+    activeClass: 'bg-cyan-600/90 text-white shadow-sm shadow-cyan-950 font-semibold',
+    inactiveClass: 'text-slate-300 hover:text-slate-100 hover:bg-terminal-850',
+  },
+];
+
 export default function Home() {
   const [currentTicker, setCurrentTicker] = useState('BBCA');
   const [chatContext, setChatContext] = useState<ChatSessionContext>({ mode: 'ticker', ticker: 'BBCA' });
@@ -62,7 +91,7 @@ export default function Home() {
   const [broksumByTicker, setBroksumByTicker] = useState<Record<string, string>>({});
   const [isBroksumModalOpen, setIsBroksumModalOpen] = useState(false);
   const [isScreenerModalOpen, setIsScreenerModalOpen] = useState(false);
-  const [viewMode, setViewMode] = useState<'chat' | 'wave' | 'chart' | 'split'>('chat');
+  const [viewMode, setViewMode] = useState<TerminalViewMode>('split');
   const [politeStatus, setPoliteStatus] = useState('');
   const [errorAlert, setErrorAlert] = useState('');
 
@@ -489,6 +518,30 @@ export default function Home() {
     isLoadingChat &&
     !messages.some((m) => m.id === activeAssistantMessageId && m.content.trim().length > 0);
 
+  const handleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, currentIndex: number) => {
+    if (typeof HTMLElement !== 'undefined' && 'focusGroup' in HTMLElement.prototype) {
+      return;
+    }
+    let nextIndex = currentIndex;
+    if (e.key === 'ArrowRight') nextIndex = (currentIndex + 1) % VIEW_TABS.length;
+    else if (e.key === 'ArrowLeft') nextIndex = (currentIndex - 1 + VIEW_TABS.length) % VIEW_TABS.length;
+    else if (e.key === 'Home') nextIndex = 0;
+    else if (e.key === 'End') nextIndex = VIEW_TABS.length - 1;
+    else return;
+
+    e.preventDefault();
+    const nextTab = VIEW_TABS[nextIndex];
+    setViewMode(nextTab.id);
+    document.getElementById(`view-tab-${nextTab.id}`)?.focus();
+  };
+
+  const renderTabIcon = (id: TerminalViewMode) => {
+    if (id === 'split') return <Columns className="w-3.5 h-3.5 text-cyan-300 shrink-0" aria-hidden="true" />;
+    if (id === 'wave') return <Compass className="w-3.5 h-3.5 text-purple-300 shrink-0" aria-hidden="true" />;
+    if (id === 'chart') return <LineChart className="w-3.5 h-3.5 text-amber-400 shrink-0" aria-hidden="true" />;
+    return <MessageSquare className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />;
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-terminal-950 text-slate-100">
       {/* Centralized Screen-Reader Live Regions (outside modal dialogs) */}
@@ -510,74 +563,73 @@ export default function Home() {
         isLoading={isLoadingChat}
       />
 
-      {/* Main 1-Page Layout */}
-      <main className="flex-1 max-w-7xl w-full mx-auto p-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Left Column: Chat and/or TradingView Chart (8 cols) */}
-        <section className="lg:col-span-8 flex flex-col space-y-3">
-          {/* View Mode Switcher */}
-          <div className="flex items-center justify-between bg-terminal-900/60 p-1.5 rounded-lg border border-terminal-800 flex-wrap gap-2">
-            <div className="flex items-center gap-1 flex-wrap">
-              <button
-                onClick={() => setViewMode('chat')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
-                  viewMode === 'chat'
-                    ? 'bg-cyan-600 text-white shadow-sm shadow-cyan-950 font-semibold'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-terminal-850'
-                }`}
-              >
-                <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Analisa AI Pro</span>
-              </button>
-
-              <button
-                onClick={() => setViewMode('wave')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
-                  viewMode === 'wave'
-                    ? 'bg-purple-600 text-white shadow-sm shadow-purple-950 font-semibold'
-                    : 'text-purple-300 hover:text-white hover:bg-terminal-850'
-                }`}
-                title="Plotting Proyeksi Gelombang Elliott Wave 1-2-3-4-5 & Fibonacci Targets"
-              >
-                <Compass className="w-3.5 h-3.5 text-purple-300" aria-hidden="true" />
-                <span>Proyeksi Elliott Wave</span>
-              </button>
-
-              <button
-                onClick={() => setViewMode('chart')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
-                  viewMode === 'chart'
-                    ? 'bg-amber-600 text-white shadow-sm shadow-amber-950 font-semibold'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-terminal-850'
-                }`}
-              >
-                <LineChart className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
-                <span>TradingView Live</span>
-              </button>
-
-              <button
-                onClick={() => setViewMode('split')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
-                  viewMode === 'split'
-                    ? 'bg-cyan-700 text-white shadow-sm shadow-cyan-950 font-semibold'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-terminal-850'
-                }`}
-              >
-                <Columns className="w-3.5 h-3.5 text-cyan-300" aria-hidden="true" />
-                <span>Split View (Chat + Chart)</span>
-              </button>
-            </div>
-
-            <div className="text-[11px] font-mono text-slate-400 pr-2 hidden sm:block">
-              Simbol:{' '}
-              <span className="text-amber-400 font-bold">
-                {currentTicker === 'IHSG' ? 'IDX:COMPOSITE' : `IDX:${currentTicker}`}
-              </span>
-            </div>
+      {/* Main 1-Page Bento Terminal Layout */}
+      <main className="flex-1 max-w-[1560px] w-full mx-auto p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
+        {/* Top View Mode Tablist */}
+        <div className="lg:col-span-12 flex items-center justify-between bg-terminal-900/60 px-2 py-1.5 rounded-xl border border-terminal-800 gap-3">
+          <div
+            role="tablist"
+            aria-label="Mode tampilan terminal"
+            {...({ focusgroup: 'tablist nomemory' } as Record<string, string>)}
+            className="flex items-center gap-1 overflow-x-auto scrollbar-none min-w-0"
+          >
+            {VIEW_TABS.map((tab, idx) => {
+              const isSelected = viewMode === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  id={`view-tab-${tab.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  tabIndex={isSelected ? 0 : -1}
+                  {...(isSelected ? ({ focusgroupstart: '' } as Record<string, string>) : {})}
+                  onClick={() => setViewMode(tab.id)}
+                  onKeyDown={(e) => handleTabKeyDown(e, idx)}
+                  title={
+                    tab.id === 'wave'
+                      ? 'Plotting Proyeksi Gelombang Elliott Wave 1-2-3-4-5 & Fibonacci Targets'
+                      : undefined
+                  }
+                  className={`terminal-tab min-h-[34px] shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors duration-150 motion-safe:active:scale-[0.98] ${
+                    isSelected ? tab.activeClass : tab.inactiveClass
+                  }`}
+                >
+                  {renderTabIcon(tab.id)}
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
           </div>
 
-          {/* Conditional View Rendering */}
-          {viewMode === 'chat' && (
-            <div ref={chatRegionRef} tabIndex={-1} className="outline-none">
+          <div className="text-[11px] font-mono text-slate-400 pr-2 hidden sm:block shrink-0 tabular-nums">
+            Simbol:{' '}
+            <span className="text-amber-400 font-bold">
+              {currentTicker === 'IHSG' ? 'IDX:COMPOSITE' : `IDX:${currentTicker}`}
+            </span>
+          </div>
+        </div>
+
+        {/* Main Workspace Panel (Side-by-side Split on xl+, Single Focus on other tabs) */}
+        {viewMode === 'split' ? (
+          <div
+            role="tabpanel"
+            aria-labelledby="view-tab-split"
+            className="lg:col-span-8 xl:col-span-9 min-w-0 grid grid-cols-1 xl:grid-cols-9 gap-3.5 items-stretch"
+          >
+            <div className="xl:col-span-5 min-w-0 terminal-pane h-[430px] xl:h-[calc(100dvh-188px)] xl:min-h-[470px] xl:max-h-[780px]">
+              <ElliottWaveChart
+                stockData={stockData}
+                currentTicker={currentTicker}
+                onSendToChat={handleSingleTickerPrompt}
+                height="auto"
+              />
+            </div>
+            <div
+              ref={chatRegionRef}
+              tabIndex={-1}
+              className="xl:col-span-4 min-w-0 terminal-pane outline-none"
+            >
               <ChatInterface
                 messages={messages}
                 isLoading={isLoadingChat}
@@ -588,37 +640,17 @@ export default function Home() {
                 onSelectAndAnalyze={handleSelectAndAnalyze}
                 currentTicker={currentTicker}
                 chatContext={chatContext}
+                className="h-[500px] xl:h-[calc(100dvh-188px)] xl:min-h-[470px] xl:max-h-[780px]"
               />
             </div>
-          )}
-
-          {viewMode === 'wave' && (
-            <div className="min-h-[560px]">
-              <ElliottWaveChart
-                stockData={stockData}
-                currentTicker={currentTicker}
-                onSendToChat={handleSingleTickerPrompt}
-                height={540}
-              />
-            </div>
-          )}
-
-          {viewMode === 'chart' && (
-            <div className="h-[calc(100vh-190px)] min-h-[500px]">
-              <TradingViewWidget ticker={currentTicker} height="100%" />
-            </div>
-          )}
-
-          {viewMode === 'split' && (
-            <div className="flex flex-col space-y-3">
-              <div className="min-h-[420px]">
-                <ElliottWaveChart
-                  stockData={stockData}
-                  currentTicker={currentTicker}
-                  onSendToChat={handleSingleTickerPrompt}
-                  height={400}
-                />
-              </div>
+          </div>
+        ) : (
+          <section
+            role="tabpanel"
+            aria-labelledby={`view-tab-${viewMode}`}
+            className="lg:col-span-8 xl:col-span-9 min-w-0 terminal-pane"
+          >
+            {viewMode === 'chat' && (
               <div ref={chatRegionRef} tabIndex={-1} className="outline-none">
                 <ChatInterface
                   messages={messages}
@@ -630,19 +662,38 @@ export default function Home() {
                   onSelectAndAnalyze={handleSelectAndAnalyze}
                   currentTicker={currentTicker}
                   chatContext={chatContext}
+                  className="h-[calc(100dvh-188px)] min-h-[480px] max-h-[820px]"
                 />
               </div>
-            </div>
-          )}
-        </section>
+            )}
 
-        {/* Right Column: Live Technicals & Trading Plan Snapshot (4 cols) */}
-        <aside className="lg:col-span-4 space-y-4">
+            {viewMode === 'wave' && (
+              <div className="h-[540px] xl:h-[calc(100dvh-188px)] min-h-[480px] max-h-[820px]">
+                <ElliottWaveChart
+                  stockData={stockData}
+                  currentTicker={currentTicker}
+                  onSendToChat={handleSingleTickerPrompt}
+                  height="auto"
+                />
+              </div>
+            )}
+
+            {viewMode === 'chart' && (
+              <div className="h-[calc(100dvh-188px)] min-h-[500px]">
+                <TradingViewWidget ticker={currentTicker} height="100%" />
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* Right Column: Live Technicals & Bandarmology Snapshot */}
+        <aside className="lg:col-span-4 xl:col-span-3 min-w-0 terminal-pane space-y-3.5">
           <TradingPlanCard
             stockData={stockData}
             isLoadingData={isLoadingData}
             onAnalyze={handleSingleTickerPrompt}
             onViewWaveChart={() => setViewMode('wave')}
+            isSplitView={viewMode === 'split'}
           />
 
           <BandarmologyWidget
@@ -651,18 +702,19 @@ export default function Home() {
             onAnalyzeWithAi={handleSingleTickerPrompt}
           />
 
-          {/* Quick Info Box */}
-          <div className="bg-terminal-900/60 border border-terminal-800 rounded-xl p-4 text-xs text-slate-400 space-y-2">
-            <h4 className="font-semibold text-slate-200 text-xs font-mono flex items-center gap-1.5">
-              <span>Fitur Interaktif TradingView:</span>
-            </h4>
-            <ul className="list-disc pl-4 space-y-1 text-[11px] text-slate-400">
-              <li>Pilih timeframe lilin (*1D, 1W, 1M, 15m*).</li>
-              <li>Tersedia indikator bawaan (*RSI, MACD, Moving Averages, Volume*).</li>
-              <li>Alat gambar tren (*Trendline, Fibonacci Retracement, Elliott Wave drawing*).</li>
-              <li>Otomatis sinkron saat Anda mencari emiten baru.</li>
-            </ul>
-          </div>
+          {viewMode === 'chart' && (
+            <div className="bg-terminal-900/60 border border-terminal-800 rounded-xl p-4 text-xs text-slate-400 space-y-2">
+              <h4 className="font-semibold text-slate-200 text-xs font-mono">
+                Fitur Interaktif TradingView:
+              </h4>
+              <ul className="list-disc pl-4 space-y-1 text-[11px] text-slate-400">
+                <li>Pilih timeframe lilin (1D, 1W, 1M, 15m).</li>
+                <li>Tersedia indikator bawaan (RSI, MACD, Moving Averages, Volume).</li>
+                <li>Alat gambar tren (Trendline, Fibonacci Retracement, Elliott Wave drawing).</li>
+                <li>Otomatis sinkron saat Anda mencari emiten baru.</li>
+              </ul>
+            </div>
+          )}
         </aside>
       </main>
 

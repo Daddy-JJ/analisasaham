@@ -84,7 +84,7 @@ function BandarmologyWidgetComponent({
 
   if (isLoading) {
     return (
-      <div className="bg-terminal-900 border border-terminal-800 rounded-xl p-4 animate-pulse space-y-3">
+      <div className="bg-terminal-900 border border-terminal-800 rounded-xl p-4 motion-safe:animate-pulse space-y-3">
         <div className="flex items-center justify-between">
           <div className="h-5 bg-terminal-800 rounded w-1/3"></div>
           <div className="h-4 bg-terminal-800 rounded w-1/4"></div>
@@ -141,12 +141,12 @@ function BandarmologyWidgetComponent({
   }
 
   return (
-    <div className="bg-terminal-900 border border-terminal-800 rounded-xl p-4 shadow-lg shadow-black/40 space-y-3.5 animate-fadeIn">
+    <div className="bg-terminal-900 border border-terminal-800 rounded-xl p-4 shadow-lg shadow-black/40 space-y-3.5 bandar-metrics-wrap">
       {/* Header Bar */}
       <div className="flex items-center justify-between pb-2.5 border-b border-terminal-800/80">
         <div className="flex items-center gap-2">
           <div className="p-1.5 rounded-md bg-amber-950/60 border border-amber-800/60 text-amber-400">
-            <Layers className="w-4 h-4" />
+            <Layers className="w-4 h-4" aria-hidden="true" />
           </div>
           <div>
             <div className="flex items-center gap-2">
@@ -154,30 +154,32 @@ function BandarmologyWidgetComponent({
                 Bandarmologi & Volume
               </h3>
               <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-950 text-emerald-400 border border-emerald-800/70 font-mono flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 motion-safe:animate-pulse" aria-hidden="true"></span>
                 EOD Live
               </span>
             </div>
-            <p className="text-[10px] text-slate-400 mt-0.5">
+            <p className="text-[10px] text-slate-400 mt-0.5 tabular-nums">
               Data: <span className="font-mono text-slate-300">{data.date}</span> • Sumber: IDX EOD Terminal
             </p>
           </div>
         </div>
 
         <button
+          type="button"
           onClick={() => loadLiveBroksum(cleanTicker)}
-          className="p-1 text-slate-400 hover:text-slate-200 hover:bg-terminal-800 rounded transition-colors"
+          aria-label="Perbarui Data Bandarmologi"
+          className="min-h-[32px] min-w-[32px] flex items-center justify-center text-slate-400 hover:text-slate-200 hover:bg-terminal-800 rounded-lg transition-colors duration-150"
           title="Perbarui Data"
         >
-          <RefreshCw className="w-3.5 h-3.5" />
+          <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
         </button>
       </div>
 
-      {/* Row 1: Key 3 Metrics Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+      {/* Row 1: Key 3 Metrics Cards (Container-query responsive) */}
+      <div className="bandar-metrics-grid tabular-nums">
         {/* Card 1: Bandar Status */}
         <div className="bg-terminal-950/70 border border-terminal-800/90 rounded-lg p-2.5 flex flex-col justify-between">
-          <div className="text-[10px] text-slate-400 flex items-center justify-between">
+          <div className="text-[10px] text-slate-400 flex items-center justify-between gap-1">
             <span>Arah Bandar</span>
             <span className="text-[9px] font-mono text-slate-500">
               Top 3/5: {data.brokerConcentrationPct.toFixed(1)}%

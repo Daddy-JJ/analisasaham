@@ -134,3 +134,52 @@ dialog::backdrop {
     animation-duration: 3s;
   }
 }
+
+/* Terminal view-mode tab underline via ::after border (WCAG 1.4.1 & forced-colors safe) */
+.terminal-tab {
+  position: relative;
+}
+
+.terminal-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline: 0.5rem;
+  border-block-end: 2px solid currentColor;
+  border-radius: 9999px;
+}
+
+/* Isolate reflow in multi-pane terminal columns during high-frequency SSE streaming */
+.terminal-pane {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 380px auto 520px;
+}
+
+@supports not (content-visibility: auto) {
+  .terminal-pane {
+    contain: layout style paint;
+  }
+}
+
+/* Stable scrollbar space and contained scroll chaining inside chat pane */
+.chat-scroll-region {
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+
+/* Container-aware Bandarmology metrics grid */
+.bandar-metrics-wrap {
+  container: bandar-card / inline-size;
+}
+
+.bandar-metrics-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+@container bandar-card (inline-size >= 340px) {
+  .bandar-metrics-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

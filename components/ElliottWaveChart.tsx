@@ -21,18 +21,56 @@ import {
 } from '@/lib/elliott-wave';
 import { formatDotNumber } from '@/lib/broksum-parser';
 
+function applyFibonacciPriceLines(candleSeries: any, ew: ElliottWaveAnalysis): any[] {
+  const p3Line = candleSeries.createPriceLine({
+    price: ew.p3.price,
+    color: '#10b981',
+    lineWidth: 2,
+    lineStyle: 2,
+    axisLabelVisible: true,
+    title: `🎯 Target W3: Fib 1.618 (Rp ${formatDotNumber(ew.p3.price)})`,
+  });
+  const p5Line = candleSeries.createPriceLine({
+    price: ew.p5.price,
+    color: '#a855f7',
+    lineWidth: 2,
+    lineStyle: 2,
+    axisLabelVisible: true,
+    title: `🎯 Target W5: Fib 1.0 (Rp ${formatDotNumber(ew.p5.price)})`,
+  });
+  const invLine = candleSeries.createPriceLine({
+    price: ew.invalidationLevel,
+    color: '#f43f5e',
+    lineWidth: 2,
+    lineStyle: 0,
+    axisLabelVisible: true,
+    title: `⛔ Invalidation / SL (Rp ${formatDotNumber(ew.invalidationLevel)})`,
+  });
+  const fibLine = candleSeries.createPriceLine({
+    price: ew.goldenRatioInflection,
+    color: '#f59e0b',
+    lineWidth: 1,
+    lineStyle: 1,
+    axisLabelVisible: true,
+    title: `Area Golden Ratio 61.8% (Rp ${formatDotNumber(ew.goldenRatioInflection)})`,
+  });
+  return [p3Line, p5Line, invLine, fibLine];
+}
+
 interface ElliottWaveChartProps {
   stockData: StockQuoteData | null;
   currentTicker: string;
   onSendToChat?: (prompt: string) => void;
-  height?: string | number;
+  height?: number | 'auto';
+  className?: string;
 }
 
 function ElliottWaveChartComponent({
   stockData,
   currentTicker,
   onSendToChat,
-  height = 540,
+  height = 'auto',
+  className = '',
 }: ElliottWaveChartProps) {
   const chartContainerRef = useRef<HTMLDivElement>(null);
   const chartInstanceRef = useRef<any>(null);
@@ -41,12 +79,19 @@ function ElliottWaveChartComponent({
   const projLineSeriesRef = useRef<any>(null);
   const priceLinesRef = useRef<any[]>([]);
 
-  // User Interactive Toggles
+  // User Interactive Toggles: ONLY Wave (3-4-5) projection is enabled by default
   const [showProjection, setShowProjection] = useState(true);
-  const [showFibLevels, setShowFibLevels] = useState(true);
+  const [showFibLevels, setShowFibLevels] = useState(false);
   const [showVolume, setShowVolume] = useState(true);
-  const [activeScenario, setActiveScenario] = useState<'preferred' | 'alternate'>('preferred');
   const [showRulesInfo, setShowRulesInfo] = useState(false);
+  const isAutoHeight = height === 'auto';
+
+  const showProjectionRef = useRef(showProjection);
+  const showFibLevelsRef = useRef(showFibLevels);
+  const showVolumeRef = useRef(showVolume);
+  showProjectionRef.current = showProjection;
+  showFibLevelsRef.current = showFibLevels;
+  showVolumeRef.current = showVolume;
 
   // Compute Elliott Wave analysis from real bars
   const ew: ElliottWaveAnalysis | null = useMemo(() => {
@@ -59,6 +104,7 @@ function ElliottWaveChartComponent({
     if (!container || !stockData || !stockData.bars || stockData.bars.length === 0 || !ew) return;
 
     let isDisposed = false;
+    let resizeObserver: ResizeObserver | null = null;
     let resizeListener: (() => void) | null = null;
 
     // Dynamically import Lightweight Charts to guarantee 100% safe client-side execution
@@ -80,10 +126,17 @@ function ElliottWaveChartComponent({
       }
       container.innerHTML = '';
 
+      const initialWidth = Math.max(container.clientWidth || 720, 280);
+      const initialHeight = isAutoHeight
+        ? Math.max(container.clientHeight || 380, 300)
+        : typeof height === 'number'
+        ? height
+        : 400;
+
       // 1. Create Chart Instance
       const chart = lc.createChart(container, {
-        width: container.clientWidth || 800,
-        height: typeof height === 'number' ? height : parseInt(height as string) || 500,
+        width: initialWidth,
+        height: initialHeight,
         layout: {
           background: { type: lc.ColorType.Solid, color: '#080c14' },
           textColor: '#94a3b8',
@@ -208,12 +261,12 @@ function ElliottWaveChartComponent({
         ? (chart as any).addHistogramSeries({
             priceFormat: { type: 'volume' },
             priceScaleId: 'volume',
-            visible: showVolume,
+            visible: showVolumeRef.current,
           })
         : chart.addSeries(lc.HistogramSeries, {
             priceFormat: { type: 'volume' },
             priceScaleId: 'volume',
-            visible: showVolume,
+            visible: showVolumeRef.current,
           });
 
       volumeSeriesRef.current = volumeSeries;
@@ -246,13 +299,15 @@ function ElliottWaveChartComponent({
             color: '#38bdf8', // Neon Cyan
             lineWidth: 2,
             lineStyle: lc.LineStyle.Solid,
-            title: 'Siklus Gelombang',
+            priceLineVisible: false,
+            lastValueVisible: false,
           })
         : chart.addSeries(lc.LineSeries, {
             color: '#38bdf8',
             lineWidth: 2,
             lineStyle: lc.LineStyle.Solid,
-            title: 'Siklus Gelombang',
+            priceLineVisible: false,
+            lastValueVisible: false,
           });
 
       histLineSeries.setData(ensureStrictAscending(ew.historicalPath));
@@ -263,15 +318,17 @@ function ElliottWaveChartComponent({
             color: '#a855f7', // Purple Neon
             lineWidth: 2,
             lineStyle: lc.LineStyle.Dashed,
-            title: 'Proyeksi Elliott Wave',
-            visible: showProjection,
+            priceLineVisible: false,
+            lastValueVisible: false,
+            visible: showProjectionRef.current,
           })
         : chart.addSeries(lc.LineSeries, {
             color: '#a855f7',
             lineWidth: 2,
             lineStyle: lc.LineStyle.Dashed,
-            title: 'Proyeksi Elliott Wave',
-            visible: showProjection,
+            priceLineVisible: false,
+            lastValueVisible: false,
+            visible: showProjectionRef.current,
           });
 
       projLineSeries.setData(ensureStrictAscending(ew.projectedPath));
@@ -358,60 +415,46 @@ function ElliottWaveChartComponent({
 
       // 7. Horizontal PriceLines (Fibonacci Targets & Invalidation)
       priceLinesRef.current = [];
-      if (showFibLevels) {
-        const p3Line = candleSeries.createPriceLine({
-          price: ew.p3.price,
-          color: '#10b981',
-          lineWidth: 2,
-          lineStyle: lc.LineStyle.Dashed,
-          axisLabelVisible: true,
-          title: `🎯 Target W3: Fib 1.618 (Rp ${formatDotNumber(ew.p3.price)})`,
-        });
-        const p5Line = candleSeries.createPriceLine({
-          price: ew.p5.price,
-          color: '#a855f7',
-          lineWidth: 2,
-          lineStyle: lc.LineStyle.Dashed,
-          axisLabelVisible: true,
-          title: `🎯 Target W5: Fib 1.0 (Rp ${formatDotNumber(ew.p5.price)})`,
-        });
-        const invLine = candleSeries.createPriceLine({
-          price: ew.invalidationLevel,
-          color: '#f43f5e',
-          lineWidth: 2,
-          lineStyle: lc.LineStyle.Solid,
-          axisLabelVisible: true,
-          title: `⛔ Invalidation / SL (Rp ${formatDotNumber(ew.invalidationLevel)})`,
-        });
-        const fibLine = candleSeries.createPriceLine({
-          price: ew.goldenRatioInflection,
-          color: '#f59e0b',
-          lineWidth: 1,
-          lineStyle: lc.LineStyle.Dotted,
-          axisLabelVisible: true,
-          title: `Area Golden Ratio 61.8% (Rp ${formatDotNumber(ew.goldenRatioInflection)})`,
-        });
-        priceLinesRef.current = [p3Line, p5Line, invLine, fibLine];
+      if (showFibLevelsRef.current) {
+        try {
+          priceLinesRef.current = applyFibonacciPriceLines(candleSeries, ew);
+        } catch {}
       }
 
       // Fit content nicely
       chart.timeScale().fitContent();
 
-      // Handle window / container resize
-      const handleResize = () => {
-        if (container && chartInstanceRef.current) {
-          chartInstanceRef.current.applyOptions({
-            width: container.clientWidth,
-          });
+      // Observe container size directly so split/full view switches resize smoothly without layout shift
+      const syncChartDimensions = (nextWidth?: number, nextHeight?: number) => {
+        if (!container || !chartInstanceRef.current) return;
+        const width = Math.floor(nextWidth ?? container.clientWidth);
+        const measuredHeight = Math.floor(nextHeight ?? container.clientHeight);
+        if (width <= 0) return;
+
+        if (isAutoHeight && measuredHeight > 0) {
+          chartInstanceRef.current.applyOptions({ width, height: measuredHeight });
+        } else {
+          chartInstanceRef.current.applyOptions({ width });
         }
       };
 
-      window.addEventListener('resize', handleResize);
-      resizeListener = handleResize;
+      if (typeof ResizeObserver !== 'undefined') {
+        resizeObserver = new ResizeObserver((entries) => {
+          const entry = entries[0];
+          if (!entry) return;
+          syncChartDimensions(entry.contentRect.width, entry.contentRect.height);
+        });
+        resizeObserver.observe(container);
+      } else {
+        const handleResize = () => syncChartDimensions();
+        window.addEventListener('resize', handleResize);
+        resizeListener = handleResize;
+      }
     });
 
     return () => {
       isDisposed = true;
+      resizeObserver?.disconnect();
       if (resizeListener) {
         window.removeEventListener('resize', resizeListener);
       }
@@ -428,7 +471,7 @@ function ElliottWaveChartComponent({
         priceLinesRef.current = [];
       }
     };
-  }, [stockData, ew, height]);
+  }, [stockData, ew, isAutoHeight, height]);
 
   // Reactive toggle: Volume visibility without destroying chart
   useEffect(() => {
@@ -463,47 +506,15 @@ function ElliottWaveChartComponent({
 
     if (showFibLevels) {
       try {
-        const p3Line = candleSeries.createPriceLine({
-          price: ew.p3.price,
-          color: '#10b981',
-          lineWidth: 2,
-          lineStyle: 2, // Dashed
-          axisLabelVisible: true,
-          title: `🎯 Target W3: Fib 1.618 (Rp ${formatDotNumber(ew.p3.price)})`,
-        });
-        const p5Line = candleSeries.createPriceLine({
-          price: ew.p5.price,
-          color: '#a855f7',
-          lineWidth: 2,
-          lineStyle: 2, // Dashed
-          axisLabelVisible: true,
-          title: `🎯 Target W5: Fib 1.0 (Rp ${formatDotNumber(ew.p5.price)})`,
-        });
-        const invLine = candleSeries.createPriceLine({
-          price: ew.invalidationLevel,
-          color: '#f43f5e',
-          lineWidth: 2,
-          lineStyle: 0, // Solid
-          axisLabelVisible: true,
-          title: `⛔ Invalidation / SL (Rp ${formatDotNumber(ew.invalidationLevel)})`,
-        });
-        const fibLine = candleSeries.createPriceLine({
-          price: ew.goldenRatioInflection,
-          color: '#f59e0b',
-          lineWidth: 1,
-          lineStyle: 1, // Dotted
-          axisLabelVisible: true,
-          title: `Area Golden Ratio 61.8% (Rp ${formatDotNumber(ew.goldenRatioInflection)})`,
-        });
-        priceLinesRef.current = [p3Line, p5Line, invLine, fibLine];
+        priceLinesRef.current = applyFibonacciPriceLines(candleSeries, ew);
       } catch {}
     }
   }, [showFibLevels, ew]);
 
   if (!stockData || !stockData.bars || stockData.bars.length === 0) {
     return (
-      <div className="w-full h-80 flex flex-col items-center justify-center bg-terminal-950 border border-terminal-800 rounded-xl p-6 text-center">
-        <Compass className="w-10 h-10 text-cyan-400 mb-2 animate-spin" />
+      <div className={`w-full h-full min-h-[320px] flex flex-col items-center justify-center bg-terminal-950 border border-terminal-800 rounded-xl p-6 text-center ${className}`}>
+        <Compass className="w-10 h-10 text-cyan-400 mb-2 motion-safe:animate-spin" aria-hidden="true" />
         <h4 className="text-sm font-semibold text-slate-200">Memuat Data Lilin EOD...</h4>
         <p className="text-xs text-slate-500 mt-1">Mengambil histori harga untuk kalkulasi proyeksi Elliott Wave.</p>
       </div>
@@ -512,8 +523,8 @@ function ElliottWaveChartComponent({
 
   if (!ew) {
     return (
-      <div className="w-full h-80 flex flex-col items-center justify-center bg-terminal-950 border border-terminal-800 rounded-xl p-6 text-center">
-        <AlertTriangle className="w-8 h-8 text-amber-400 mb-2" />
+      <div className={`w-full h-full min-h-[320px] flex flex-col items-center justify-center bg-terminal-950 border border-terminal-800 rounded-xl p-6 text-center ${className}`}>
+        <AlertTriangle className="w-8 h-8 text-amber-400 mb-2" aria-hidden="true" />
         <h4 className="text-sm font-semibold text-slate-200">Histori Belum Mencukupi</h4>
         <p className="text-xs text-slate-400 mt-1">Dibutuhkan minimal 30 bar harian untuk mendeteksi swing siklus gelombang.</p>
       </div>
@@ -529,26 +540,32 @@ function ElliottWaveChartComponent({
   };
 
   return (
-    <div className="w-full flex flex-col space-y-2.5 bg-terminal-950 border border-terminal-800 rounded-xl p-3 shadow-2xl">
+    <div className={`w-full h-full flex flex-col space-y-2.5 bg-terminal-950 border border-terminal-800 rounded-xl p-3 shadow-2xl min-w-0 ${className}`}>
       {/* Top Header Toolbar */}
-      <div className="flex items-center justify-between flex-wrap gap-2 border-b border-terminal-800/80 pb-2.5">
-        <div className="flex items-center gap-2">
-          <div className="p-1.5 rounded-lg bg-cyan-950 border border-cyan-800 text-cyan-400">
-            <Compass className="w-4 h-4" />
+      <div className="flex items-start justify-between flex-wrap gap-2 border-b border-terminal-800/80 pb-2.5">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="p-1.5 rounded-lg bg-cyan-950 border border-cyan-800 text-cyan-400 shrink-0">
+            <Compass className="w-4 h-4" aria-hidden="true" />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
               <span className="font-bold text-slate-100 text-sm font-mono">{currentTicker}</span>
               <span className="text-[10px] px-2 py-0.5 rounded font-semibold bg-emerald-950/80 text-emerald-300 border border-emerald-800/70">
                 {ew.activeWaveLabel}
               </span>
             </div>
-            <p className="text-[10px] text-slate-400">
-              Harga: <strong className="text-slate-200 font-mono">Rp {formatDotNumber(ew.currentPrice)}</strong>
-              {' • '}
-              Target W3: <span className="text-emerald-400 font-mono font-bold">Rp {formatDotNumber(ew.p3.price)}</span>
-              {' • '}
-              Risk/Reward: <span className="text-cyan-400 font-mono">{ew.riskRewardRatio}</span>
+            <p className="text-[11px] text-slate-400 tabular-nums mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+              <span>
+                Harga: <strong className="text-slate-200 font-mono">Rp {formatDotNumber(ew.currentPrice)}</strong>
+              </span>
+              <span aria-hidden="true">•</span>
+              <span>
+                Target W3: <span className="text-emerald-400 font-mono font-bold">Rp {formatDotNumber(ew.p3.price)}</span>
+              </span>
+              <span aria-hidden="true">•</span>
+              <span>
+                R/R: <span className="text-cyan-400 font-mono">{ew.riskRewardRatio}</span>
+              </span>
             </p>
           </div>
         </div>
@@ -556,31 +573,33 @@ function ElliottWaveChartComponent({
         {/* Action Controls */}
         <div className="flex items-center gap-1.5 flex-wrap">
           {/* Invalidation Badge */}
-          <div className="flex items-center gap-1 px-2 py-1 rounded bg-rose-950/60 border border-rose-800/60 text-rose-300 text-[11px] font-mono">
-            <ShieldAlert className="w-3.5 h-3.5 text-rose-400" />
-            <span>Invalidation: Rp {formatDotNumber(ew.invalidationLevel)}</span>
+          <div className="min-h-[32px] flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-950/60 border border-rose-800/60 text-rose-300 text-[11px] font-mono tabular-nums">
+            <ShieldAlert className="w-3.5 h-3.5 text-rose-400 shrink-0" aria-hidden="true" />
+            <span>SL: Rp {formatDotNumber(ew.invalidationLevel)}</span>
           </div>
 
           {/* Toggle Projection */}
           <button
             type="button"
+            aria-pressed={showProjection}
             onClick={() => setShowProjection(!showProjection)}
-            className={`px-2.5 py-1 text-[11px] rounded font-medium border transition-colors ${
+            className={`min-h-[32px] px-2.5 py-1 text-[11px] rounded-lg font-medium border transition-colors duration-150 motion-safe:active:scale-[0.98] ${
               showProjection
-                ? 'bg-purple-950 text-purple-300 border-purple-700'
+                ? 'bg-purple-950 text-purple-200 border-purple-600/80 ring-1 ring-purple-500/40'
                 : 'bg-terminal-900 text-slate-400 border-terminal-800 hover:text-slate-200'
             }`}
           >
             Proyeksi (3-4-5)
           </button>
 
-          {/* Toggle Fibonacci Levels */}
+          {/* Toggle Fibonacci Levels (Opt-in Progressive Disclosure) */}
           <button
             type="button"
+            aria-pressed={showFibLevels}
             onClick={() => setShowFibLevels(!showFibLevels)}
-            className={`px-2.5 py-1 text-[11px] rounded font-medium border transition-colors ${
+            className={`min-h-[32px] px-2.5 py-1 text-[11px] rounded-lg font-medium border transition-colors duration-150 motion-safe:active:scale-[0.98] ${
               showFibLevels
-                ? 'bg-emerald-950 text-emerald-300 border-emerald-700'
+                ? 'bg-emerald-950 text-emerald-200 border-emerald-600/80 ring-1 ring-emerald-500/40'
                 : 'bg-terminal-900 text-slate-400 border-terminal-800 hover:text-slate-200'
             }`}
           >
@@ -590,14 +609,15 @@ function ElliottWaveChartComponent({
           {/* Rules Checklist Dropdown */}
           <button
             type="button"
+            aria-expanded={showRulesInfo}
             onClick={() => setShowRulesInfo(!showRulesInfo)}
-            className={`px-2.5 py-1 text-[11px] rounded font-medium border transition-colors flex items-center gap-1 ${
+            className={`min-h-[32px] px-2.5 py-1 text-[11px] rounded-lg font-medium border transition-colors duration-150 motion-safe:active:scale-[0.98] flex items-center gap-1 ${
               showRulesInfo
-                ? 'bg-cyan-950 text-cyan-300 border-cyan-700'
+                ? 'bg-cyan-950 text-cyan-200 border-cyan-600/80'
                 : 'bg-terminal-900 text-slate-400 border-terminal-800 hover:text-slate-200'
             }`}
           >
-            <CheckCircle2 className="w-3 h-3 text-cyan-400" />
+            <CheckCircle2 className="w-3 h-3 text-cyan-400" aria-hidden="true" />
             <span>Aturan Wave</span>
           </button>
 
@@ -605,9 +625,9 @@ function ElliottWaveChartComponent({
           <button
             type="button"
             onClick={handleAskAIAboutWave}
-            className="flex items-center gap-1 px-2.5 py-1 text-[11px] rounded bg-cyan-600 hover:bg-cyan-500 text-white font-medium shadow-sm transition-colors"
+            className="min-h-[32px] flex items-center gap-1 px-2.5 py-1 text-[11px] rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-medium shadow-sm transition-colors duration-150 motion-safe:active:scale-[0.98]"
           >
-            <Sparkles className="w-3 h-3" />
+            <Sparkles className="w-3 h-3" aria-hidden="true" />
             <span>Analisa AI</span>
           </button>
         </div>
@@ -615,10 +635,10 @@ function ElliottWaveChartComponent({
 
       {/* Collapsible Rules Compliance Drawer */}
       {showRulesInfo && (
-        <div className="bg-terminal-900/90 border border-terminal-800 rounded-lg p-3 text-xs space-y-2 animate-fadeIn">
+        <div className="bg-terminal-900/90 border border-terminal-800 rounded-lg p-3 text-xs space-y-2">
           <div className="flex items-center justify-between border-b border-terminal-800 pb-1.5">
             <span className="font-semibold text-slate-200 flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400" /> Kepatuhan 3 Hukum Mutlak Elliott Wave (Frost & Prechter):
+              <CheckCircle2 className="w-4 h-4 text-emerald-400" aria-hidden="true" /> Kepatuhan 3 Hukum Mutlak Elliott Wave (Frost & Prechter):
             </span>
             <span className="text-[10px] text-cyan-400 font-mono">Otomatis Terverifikasi</span>
           </div>
@@ -659,28 +679,36 @@ function ElliottWaveChartComponent({
       {/* Main Lightweight Charts Canvas Container */}
       <div
         ref={chartContainerRef}
-        className="w-full rounded-lg overflow-hidden border border-terminal-850 bg-terminal-950 relative"
-        style={{ height }}
+        className={`w-full rounded-lg overflow-hidden border border-terminal-850 bg-terminal-950 relative ${
+          isAutoHeight ? 'flex-1 min-h-[300px]' : ''
+        }`}
+        style={isAutoHeight ? undefined : { height }}
       />
 
       {/* Bottom Chart Footer Legend */}
-      <div className="flex items-center justify-between text-[10px] text-slate-400 px-1 pt-1 flex-wrap gap-2">
-        <div className="flex items-center gap-3">
+      <div className="flex items-center justify-between text-[10px] text-slate-400 px-1 pt-0.5 flex-wrap gap-2">
+        <div className="flex items-center gap-3 flex-wrap">
           <span className="flex items-center gap-1">
-            <span className="w-2.5 h-0.5 bg-cyan-400 inline-block"></span> Siklus Nyata (0-1-2)
+            <span className="w-2.5 h-0.5 bg-cyan-400 inline-block" aria-hidden="true"></span> Siklus Nyata (0-1-2)
           </span>
-          <span className="flex items-center gap-1">
-            <span className="w-2.5 h-0.5 border-t-2 border-dashed border-purple-400 inline-block"></span> Proyeksi Masa Depan (3-4-5)
-          </span>
-          <span className="flex items-center gap-1">
-            <span className="w-2.5 h-0.5 bg-emerald-500 inline-block"></span> Target W3 (Fib 1.618)
-          </span>
-          <span className="flex items-center gap-1">
-            <span className="w-2.5 h-0.5 bg-rose-500 inline-block"></span> Invalidation (SL)
-          </span>
+          {showProjection && (
+            <span className="flex items-center gap-1 text-purple-300">
+              <span className="w-2.5 h-0.5 border-t-2 border-dashed border-purple-400 inline-block" aria-hidden="true"></span> Proyeksi Masa Depan (3-4-5)
+            </span>
+          )}
+          {showFibLevels && (
+            <>
+              <span className="flex items-center gap-1 text-emerald-300">
+                <span className="w-2.5 h-0.5 bg-emerald-500 inline-block" aria-hidden="true"></span> Target W3 (Fib 1.618)
+              </span>
+              <span className="flex items-center gap-1 text-rose-300">
+                <span className="w-2.5 h-0.5 bg-rose-500 inline-block" aria-hidden="true"></span> Invalidation (SL)
+              </span>
+            </>
+          )}
         </div>
         <div className="font-mono text-slate-500">
-          Powered by TradingView Lightweight Charts™ • HTML5 Canvas 60 FPS
+          TradingView Lightweight Charts™ • 60 FPS
         </div>
       </div>
     </div>

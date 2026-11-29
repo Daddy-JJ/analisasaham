@@ -10,6 +10,7 @@ interface TradingPlanCardProps {
   isLoadingData: boolean;
   onAnalyze: (prompt: string) => void;
   onViewWaveChart?: () => void;
+  isSplitView?: boolean;
 }
 
 function TradingPlanCardComponent({
@@ -17,10 +18,11 @@ function TradingPlanCardComponent({
   isLoadingData,
   onAnalyze,
   onViewWaveChart,
+  isSplitView = false,
 }: TradingPlanCardProps) {
   if (isLoadingData) {
     return (
-      <div className="bg-terminal-900 border border-terminal-800 rounded-xl p-5 animate-pulse">
+      <div className="bg-terminal-900 border border-terminal-800 rounded-xl p-4 motion-safe:animate-pulse">
         <div className="h-6 bg-terminal-800 rounded w-1/3 mb-4"></div>
         <div className="h-10 bg-terminal-800 rounded w-1/2 mb-6"></div>
         <div className="space-y-3">
@@ -73,20 +75,20 @@ function TradingPlanCardComponent({
   const aboveMA200 = stockData.ma200 ? stockData.price >= stockData.ma200 : null;
 
   return (
-    <div className="bg-terminal-900 border border-terminal-800 rounded-xl p-5 shadow-lg shadow-black/40">
+    <div className="bg-terminal-900 border border-terminal-800 rounded-xl p-4 shadow-lg shadow-black/40">
       {/* Header Info */}
-      <div className="flex items-start justify-between border-b border-terminal-800/80 pb-4">
-        <div>
+      <div className="flex items-start justify-between gap-2 border-b border-terminal-800/80 pb-3.5">
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <h2 className="text-xl font-bold font-mono text-slate-100">{stockData.tickerClean}</h2>
-            <span className="text-xs font-mono px-2 py-0.5 rounded bg-terminal-800 text-slate-300 border border-terminal-700">
+            <h2 className="text-lg font-bold font-mono text-slate-100">{stockData.tickerClean}</h2>
+            <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-terminal-800 text-slate-300 border border-terminal-700">
               {stockData.symbol}
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-0.5 line-clamp-1">{stockData.name}</p>
         </div>
-        <div className="text-right">
-          <div className="text-xl font-bold font-mono text-slate-100">
+        <div className="text-right shrink-0 tabular-nums">
+          <div className="text-lg font-bold font-mono text-slate-100">
             {stockData.price != null
               ? isIHSG
                 ? stockData.price.toFixed(2).replace('.', ',')
@@ -98,7 +100,11 @@ function TradingPlanCardComponent({
               isPositive ? 'text-emerald-400' : 'text-rose-400'
             }`}
           >
-            {isPositive ? <ArrowUpRight className="w-3.5 h-3.5" /> : <ArrowDownRight className="w-3.5 h-3.5" />}
+            {isPositive ? (
+              <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+            ) : (
+              <ArrowDownRight className="w-3.5 h-3.5" aria-hidden="true" />
+            )}
             <span>
               {isPositive ? '+' : ''}
               {stockData.change != null
@@ -113,7 +119,7 @@ function TradingPlanCardComponent({
       </div>
 
       {/* Intraday Stats Grid */}
-      <div className="grid grid-cols-2 gap-2 my-3 text-xs font-mono">
+      <div className="grid grid-cols-2 gap-2 my-3 text-[11px] font-mono tabular-nums">
         <div className="bg-terminal-950/60 p-2 rounded-lg border border-terminal-800/60">
           <span className="text-slate-500 block text-[10px]">Rentang Hari Ini</span>
           <span className="text-slate-200">
@@ -139,12 +145,12 @@ function TradingPlanCardComponent({
       </div>
 
       {/* Technical Indicators */}
-      <div className="space-y-2 mt-4 pt-3 border-t border-terminal-800/80">
+      <div className="space-y-2 mt-3 pt-3 border-t border-terminal-800/80">
         <div className="flex items-center justify-between text-xs">
           <span className="text-slate-400 flex items-center gap-1.5">
-            <Activity className="w-3.5 h-3.5 text-cyan-400" /> RSI (14 Period):
+            <Activity className="w-3.5 h-3.5 text-cyan-400" aria-hidden="true" /> RSI (14 Period):
           </span>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 tabular-nums">
             <span className="font-mono text-slate-200">{rsi !== undefined ? rsi.toString().replace('.', ',') : 'N/A'}</span>
             <span className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-medium bg-terminal-800 ${rsiColor}`}>
               {rsiLabel}
@@ -165,16 +171,16 @@ function TradingPlanCardComponent({
         )}
 
         {/* Moving Average Checklist */}
-        <div className="grid grid-cols-3 gap-1.5 pt-2 text-[11px] font-mono text-center">
-          <div className={`p-1 rounded border ${aboveMA20 ? 'bg-emerald-950/30 border-emerald-800/50 text-emerald-300' : 'bg-rose-950/30 border-rose-800/50 text-rose-300'}`}>
+        <div className="grid grid-cols-3 gap-1.5 pt-2 text-[11px] font-mono text-center tabular-nums">
+          <div className={`p-1.5 rounded-lg border ${aboveMA20 ? 'bg-emerald-950/30 border-emerald-800/50 text-emerald-300' : 'bg-rose-950/30 border-rose-800/50 text-rose-300'}`}>
             <span className="block text-[9px] text-slate-500">MA20</span>
             {stockData.ma20 ? formatDotNumber(stockData.ma20) : '-'}
           </div>
-          <div className={`p-1 rounded border ${aboveMA50 ? 'bg-emerald-950/30 border-emerald-800/50 text-emerald-300' : 'bg-rose-950/30 border-rose-800/50 text-rose-300'}`}>
+          <div className={`p-1.5 rounded-lg border ${aboveMA50 ? 'bg-emerald-950/30 border-emerald-800/50 text-emerald-300' : 'bg-rose-950/30 border-rose-800/50 text-rose-300'}`}>
             <span className="block text-[9px] text-slate-500">MA50</span>
             {stockData.ma50 ? formatDotNumber(stockData.ma50) : '-'}
           </div>
-          <div className={`p-1 rounded border ${aboveMA200 ? 'bg-emerald-950/30 border-emerald-800/50 text-emerald-300' : 'bg-rose-950/30 border-rose-800/50 text-rose-300'}`}>
+          <div className={`p-1.5 rounded-lg border ${aboveMA200 ? 'bg-emerald-950/30 border-emerald-800/50 text-emerald-300' : 'bg-rose-950/30 border-rose-800/50 text-rose-300'}`}>
             <span className="block text-[9px] text-slate-500">MA200</span>
             {stockData.ma200 ? formatDotNumber(stockData.ma200) : '-'}
           </div>
@@ -182,30 +188,33 @@ function TradingPlanCardComponent({
       </div>
 
       {/* Quick Launch Buttons for this Stock */}
-      <div className="mt-4 pt-3 border-t border-terminal-800/80 space-y-2">
+      <div className="mt-3.5 pt-3 border-t border-terminal-800/80 space-y-2">
         {onViewWaveChart && (
           <button
+            type="button"
             onClick={onViewWaveChart}
-            className="w-full flex items-center justify-center gap-2 py-2 px-3 text-xs font-semibold rounded-lg bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white shadow-md shadow-purple-950/40 transition-all border border-purple-500/30"
+            className="w-full min-h-[36px] flex items-center justify-center gap-2 py-2 px-3 text-xs font-semibold rounded-lg bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white shadow-md shadow-purple-950/40 transition-all duration-150 motion-safe:active:scale-[0.98] border border-purple-500/30"
           >
-            <Compass className="w-3.5 h-3.5" />
-            <span>Plot Proyeksi Wave (1-2-3-4-5)</span>
+            <Compass className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{isSplitView ? 'Perbesar Chart Wave (1-2-3-4-5)' : 'Plot Proyeksi Wave (1-2-3-4-5)'}</span>
           </button>
         )}
 
         <button
+          type="button"
           onClick={() => onAnalyze(`${stockData.tickerClean} fase 1 wave count invalidation`)}
-          className="w-full flex items-center justify-center gap-2 py-2 px-3 text-xs font-medium rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white shadow-md shadow-cyan-950/40 transition-colors"
+          className="w-full min-h-[36px] flex items-center justify-center gap-2 py-2 px-3 text-xs font-medium rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white shadow-md shadow-cyan-950/40 transition-colors duration-150 motion-safe:active:scale-[0.98]"
         >
-          <TrendingUp className="w-3.5 h-3.5" />
+          <TrendingUp className="w-3.5 h-3.5" aria-hidden="true" />
           <span>Mulai Analisa Wave {stockData.tickerClean}</span>
         </button>
 
         <button
+          type="button"
           onClick={() => onAnalyze(`${stockData.tickerClean} fase 4: langsung buat actionable trading plan tabel entry zone, stop loss, tp1, tp2, r/r (fokus to the point, jangan ulang fase 1-3)`)}
-          className="w-full flex items-center justify-center gap-2 py-1.5 px-3 text-xs font-medium rounded-lg bg-terminal-800 hover:bg-terminal-700 text-slate-200 transition-colors"
+          className="w-full min-h-[36px] flex items-center justify-center gap-2 py-1.5 px-3 text-xs font-medium rounded-lg bg-terminal-800 hover:bg-terminal-700 text-slate-200 transition-colors duration-150 motion-safe:active:scale-[0.98]"
         >
-          <Target className="w-3.5 h-3.5 text-purple-400" />
+          <Target className="w-3.5 h-3.5 text-purple-400" aria-hidden="true" />
           <span>Buat Trading Plan (Entry & SL)</span>
         </button>
       </div>

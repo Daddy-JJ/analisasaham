@@ -36,13 +36,14 @@ import {
   BrokerDefinition,
 } from '@/lib/broker-reference';
 import BrokerReferenceDrawer from './BrokerReferenceDrawer';
+import { useModalDialog } from './useModalDialog';
 
 interface BroksumModalProps {
   isOpen: boolean;
   onClose: () => void;
   broksumText: string;
   onSaveBroksum: (text: string) => void;
-  onAnalyzeBroksum?: (prompt: string) => void;
+  onAnalyzeBroksum?: (prompt: string, savedText: string) => void;
   onSelectTicker?: (ticker: string) => void;
   currentTicker: string;
 }
@@ -125,21 +126,36 @@ export default function BroksumModal({
 
   const [isLoadingLiveBroksum, setIsLoadingLiveBroksum] = useState(false);
   const [liveBroksumSuccess, setLiveBroksumSuccess] = useState<string | null>(null);
+  const { dialogRef, titleId, dialogProps } = useModalDialog({ isOpen, onClose });
+  const liveAbortRef = useRef<AbortController | null>(null);
+  const lastTickerRef = useRef(currentTicker);
+  const wasOpenRef = useRef(false);
+  const suppressNextTickerSyncRef = useRef(false);
 
   const handleFetchLiveBroksum = useCallback(async (tickerToFetch?: string) => {
+    liveAbortRef.current?.abort();
+
     const ticker = tickerToFetch || currentTicker;
     const clean = ticker ? ticker.trim().toUpperCase().replace(/\.JK$/, '').replace(/^\^/, '') : '';
     if (!clean || clean === 'IHSG' || clean === 'JKSE') {
+      liveAbortRef.current = null;
       setOcrError('Pilih emiten saham spesifik (selain IHSG) untuk memuat data Broker Summary.');
+      setIsLoadingLiveBroksum(false);
       return;
     }
+
+    const controller = new AbortController();
+    liveAbortRef.current = controller;
 
     setIsLoadingLiveBroksum(true);
     setOcrError(null);
 
     try {
-      const res = await fetch(`/api/broksum/live?ticker=${encodeURIComponent(clean)}`);
+      const res = await fetch(`/api/broksum/live?ticker=${encodeURIComponent(clean)}`, {
+        signal: controller.signal,
+      });
       const json = await res.json();
+      if (controller.signal.aborted) return;
       if (!res.ok || !json.ok) {
         throw new Error(json.message || 'Gagal mengambil data live broksum');
       }
@@ -150,23 +166,58 @@ export default function BroksumModal({
         setTimeout(() => setLiveBroksumSuccess(null), 5000);
       }
     } catch (err: any) {
+      if (err?.name === 'AbortError' || controller.signal.aborted) return;
       setOcrError(err.message || 'Gagal menghubungi server IDX Terminal.');
     } finally {
-      setIsLoadingLiveBroksum(false);
+      if (!controller.signal.aborted) {
+        setIsLoadingLiveBroksum(false);
+      }
     }
   }, [currentTicker]);
 
+  useEffect(() => {
+    return () => {
+      liveAbortRef.current?.abort();
+    };
+  }, []);
+
+  // Clear OCR previews/draft only on external ticker change (preserve when switching via OCR mismatch banner)
+  useEffect(() => {
+    if (currentTicker === lastTickerRef.current) return;
+    lastTickerRef.current = currentTicker;
+
+    if (suppressNextTickerSyncRef.current) {
+      suppressNextTickerSyncRef.current = false;
+      return;
+    }
+
+    liveAbortRef.current?.abort();
+    setBroksumImagePreview(null);
+    setOrderbookImagePreview(null);
+    setOcrError(null);
+    setDetectedTicker(null);
+    setLiveBroksumSuccess(null);
+    setActivePasteTarget('broksum');
+    setInputText(broksumText || '');
+  }, [currentTicker, broksumText]);
+
   // Synchronize internal state when modal opens with existing text or auto-fetch if empty
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && !wasOpenRef.current) {
+      wasOpenRef.current = true;
       if (broksumText && broksumText.trim()) {
         setInputText(broksumText);
-      } else if (currentTicker && currentTicker !== 'IHSG' && currentTicker !== 'JKSE') {
-        // Auto-fetch if currently empty
-        handleFetchLiveBroksum(currentTicker);
+      } else {
+        setInputText('');
+        if (currentTicker && currentTicker !== 'IHSG' && currentTicker !== 'JKSE') {
+          handleFetchLiveBroksum(currentTicker);
+        }
       }
       setOcrError(null);
       setDetectedTicker(null);
+    } else if (!isOpen && wasOpenRef.current) {
+      wasOpenRef.current = false;
+      liveAbortRef.current?.abort();
     }
   }, [isOpen, broksumText, currentTicker, handleFetchLiveBroksum]);
 
@@ -260,8 +311,6 @@ export default function BroksumModal({
     };
   }, [isOpen, currentTicker, activePasteTarget, orderbookImagePreview, broksumImagePreview]);
 
-  if (!isOpen) return null;
-
   const handleSaveOnly = () => {
     onSaveBroksum(inputText);
     onClose();
@@ -271,7 +320,10 @@ export default function BroksumModal({
     onSaveBroksum(inputText);
     onClose();
     if (onAnalyzeBroksum) {
-      onAnalyzeBroksum(`Fase 3: Bandarmology & Volume Flow Analysis untuk ${currentTicker || 'saham ini'}`);
+      onAnalyzeBroksum(
+        `Fase 3: Bandarmology & Volume Flow Analysis untuk ${currentTicker || 'saham ini'}`,
+        inputText
+      );
     }
   };
 
@@ -317,6 +369,7 @@ export default function BroksumModal({
 
   const handleSwitchTicker = (newTicker: string) => {
     if (onSelectTicker) {
+      suppressNextTickerSyncRef.current = true;
       onSelectTicker(newTicker);
       setDetectedTicker(null);
     }
@@ -397,35 +450,42 @@ export default function BroksumModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
-      <div className="bg-terminal-900 border border-terminal-700 rounded-xl w-full max-w-3xl shadow-2xl flex flex-col max-h-[94vh]">
-        {/* Modal Header */}
-        <div className="flex items-center justify-between p-4 border-b border-terminal-800">
-          <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-lg bg-amber-950/60 border border-amber-800/60 text-amber-400">
-              <FileSpreadsheet className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="font-semibold text-slate-100 text-sm">Smart Broksum & Orderbook Terminal</h3>
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-800/60 font-mono">
-                  Dual Vision AI • Tape Reading • Bandarmology
-                </span>
-              </div>
-              <p className="text-xs text-slate-400">
-                Emiten: <span className="text-cyan-400 font-mono font-bold">{currentTicker || 'PILIH EMITEN'}</span>
-                {' • '}
-                <span>Upload screenshot terpisah untuk Broker Summary dan Orderbook (Ctrl+V didukung)</span>
-              </p>
-            </div>
+    <dialog
+      ref={dialogRef}
+      {...dialogProps}
+      className="m-auto p-0 bg-terminal-900 border border-terminal-700 text-slate-100 rounded-xl w-[calc(100%-1.5rem)] sm:w-[calc(100%-2rem)] max-w-3xl shadow-2xl max-h-[94vh] overflow-hidden open:flex open:flex-col backdrop:bg-black/80 backdrop:backdrop-blur-sm motion-safe:open:animate-fadeIn"
+    >
+      {/* Modal Header */}
+      <div className="flex items-center justify-between p-4 border-b border-terminal-800">
+        <div className="flex items-center gap-2.5">
+          <div className="p-2 rounded-lg bg-amber-950/60 border border-amber-800/60 text-amber-400">
+            <FileSpreadsheet className="w-5 h-5" aria-hidden="true" />
           </div>
-          <button
-            onClick={onClose}
-            className="p-1 rounded-md text-slate-400 hover:text-slate-200 hover:bg-terminal-800 transition-colors"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div>
+            <div className="flex items-center gap-2">
+              <h1 id={titleId} className="font-semibold text-slate-100 text-sm">
+                Smart Broksum & Orderbook Terminal
+              </h1>
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-800/60 font-mono">
+                Dual Vision AI • Tape Reading • Bandarmology
+              </span>
+            </div>
+            <p className="text-xs text-slate-400">
+              Emiten: <span className="text-cyan-400 font-mono font-bold">{currentTicker || 'PILIH EMITEN'}</span>
+              {' • '}
+              <span>Upload screenshot terpisah untuk Broker Summary dan Orderbook (Ctrl+V didukung)</span>
+            </p>
+          </div>
         </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Tutup modal Broker Summary"
+          className="p-1 rounded-md text-slate-400 hover:text-slate-200 hover:bg-terminal-800 transition-colors"
+        >
+          <X className="w-5 h-5" aria-hidden="true" />
+        </button>
+      </div>
 
         {/* Modal Body */}
         <div className="p-4 space-y-3.5 overflow-y-auto flex-1">
@@ -1165,7 +1225,7 @@ export default function BroksumModal({
               onClick={handleSaveOnly}
               className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg border border-amber-600/70 text-amber-400 hover:bg-amber-950/40 transition-colors"
             >
-              <CheckCircle2 className="w-4 h-4" />
+              <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
               <span>Simpan Saja</span>
             </button>
 
@@ -1175,11 +1235,10 @@ export default function BroksumModal({
               className="flex items-center gap-1.5 px-4 py-1.5 text-xs font-medium rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white transition-colors shadow-md shadow-cyan-900/30"
             >
               <span>Simpan & Analisa Bandarmologi</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
           </div>
         </div>
-      </div>
-    </div>
+    </dialog>
   );
 }

@@ -118,3 +118,19 @@ body {
   padding: 0;
   color: #e2e8f0;
 }
+
+/* Native top-layer modal scroll containment & reduced-motion progress support */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overscroll-behavior: contain;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  progress:indeterminate {
+    animation-duration: 3s;
+  }
+}

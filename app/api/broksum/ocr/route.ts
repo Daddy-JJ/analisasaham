@@ -1,15 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import { ThinkingLevel } from '@google/genai';
+import { getGeminiClient, getCandidateGeminiModels } from '@/lib/gemini';
 import { parseBroksumText } from '@/lib/broksum-parser';
 
 export const dynamic = 'force-dynamic';
 
-const OCR_MODELS = [
-  process.env.GEMINI_MODEL || 'gemini-2.0-flash',
-  'gemini-2.0-flash',
-  'gemini-1.5-flash',
-  'gemini-1.5-flash-8b',
-];
+const NO_STORE_HEADERS = {
+  'Cache-Control': 'no-store, no-cache, must-revalidate',
+};
 
 const AUTO_OCR_PROMPT = `You are an expert financial OCR assistant specialized in Indonesian stock market screenshots from apps like Stockbit, IPOT, Mirae Asset, RTI Business, and Neo HOTS.
 The screenshot may contain a Broker Summary (Broksum), an Orderbook, or both.
@@ -100,38 +98,37 @@ Ensure:
 - Preserve exact numbers, units (B/M/K), prices, lot sizes, and bid-offer queues.
 - Output ONLY clean extracted data without conversational fillers.`;
 
+function selectOcrPrompt(mode: string): string {
+  if (mode === 'broksum') return BROKSUM_OCR_PROMPT;
+  if (mode === 'orderbook') return ORDERBOOK_OCR_PROMPT;
+  return AUTO_OCR_PROMPT;
+}
+
 export async function POST(request: NextRequest) {
   try {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== 'object') {
       return NextResponse.json(
-        { ok: false, message: 'GEMINI_API_KEY belum dikonfigurasi di Environment Variables.' },
-        { status: 500 }
+        { ok: false, message: 'Payload JSON tidak valid.' },
+        { status: 400, headers: NO_STORE_HEADERS }
       );
     }
 
-    const body = await request.json();
-    const { image, ticker = '', mode = 'auto' } = body;
+    const { image, ticker = '', mode = 'auto' } = body as {
+      image?: unknown;
+      ticker?: string;
+      mode?: string;
+    };
 
     if (!image || typeof image !== 'string') {
       return NextResponse.json(
         { ok: false, message: 'Data gambar (base64) tidak ditemukan.' },
-        { status: 400 }
+        { status: 400, headers: NO_STORE_HEADERS }
       );
     }
 
-    // Select specialized system prompt according to mode
-    let selectedPrompt = AUTO_OCR_PROMPT;
-    if (mode === 'broksum') {
-      selectedPrompt = BROKSUM_OCR_PROMPT;
-    } else if (mode === 'orderbook') {
-      selectedPrompt = ORDERBOOK_OCR_PROMPT;
-    }
-
-    // Extract mime type and pure base64 data
     let mimeType = 'image/png';
     let base64Data = image;
-
     if (image.startsWith('data:')) {
       const match = image.match(/^data:([^;]+);base64,(.+)$/);
       if (match) {
@@ -140,38 +137,56 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Guard payload size: reject images larger than 5MB to prevent memory bloat
     if (base64Data.length > 5 * 1024 * 1024) {
       return NextResponse.json(
         { ok: false, message: 'Ukuran file screenshot terlalu besar (maksimal 5MB).' },
-        { status: 400 }
+        { status: 400, headers: NO_STORE_HEADERS }
       );
     }
 
-    const genAI = new GoogleGenerativeAI(apiKey);
-    const candidateModels = Array.from(new Set(OCR_MODELS));
+    const ai = getGeminiClient();
+    const selectedPrompt = selectOcrPrompt(mode);
+    const candidateModels = getCandidateGeminiModels();
     let extractedText = '';
-    let lastError: any = null;
+    let lastError: unknown = null;
 
     for (const modelCandidate of candidateModels) {
       try {
-        const model = genAI.getGenerativeModel({ model: modelCandidate });
-        const result = await model.generateContent([
-          selectedPrompt,
-          {
-            inlineData: {
-              mimeType,
-              data: base64Data,
+        const result = await ai.models.generateContent({
+          model: modelCandidate,
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                { text: selectedPrompt },
+                {
+                  inlineData: {
+                    mimeType,
+                    data: base64Data,
+                  },
+                },
+              ],
             },
+          ],
+          config: {
+            maxOutputTokens: 4096,
+            thinkingConfig: {
+              thinkingLevel: ThinkingLevel.LOW,
+            },
+            abortSignal: request.signal,
           },
-        ]);
-        const responseText = result.response.text();
-        if (responseText && responseText.trim().length > 0) {
+        });
+
+        const responseText = result.text;
+        if (typeof responseText === 'string' && responseText.trim().length > 0) {
           extractedText = responseText.trim();
           break;
         }
       } catch (err: any) {
-        console.warn(`Vision OCR model ${modelCandidate} failed:`, err.message);
+        if (request.signal.aborted || err?.name === 'AbortError') {
+          throw err;
+        }
+        console.warn(`Vision OCR model ${modelCandidate} failed:`, err?.message || err);
         lastError = err;
       }
     }
@@ -180,7 +195,6 @@ export async function POST(request: NextRequest) {
       throw lastError || new Error('Gagal mengekstrak data dari gambar screenshot. Pastikan gambar jelas dan coba lagi.');
     }
 
-    // Parse the extracted text into OpenAPI schema and Bandarmology metrics
     const parsed = parseBroksumText(extractedText, ticker);
 
     return NextResponse.json({
@@ -192,9 +206,13 @@ export async function POST(request: NextRequest) {
     });
   } catch (error: any) {
     console.error('Error in /api/broksum/ocr:', error);
+    const msg =
+      typeof error?.message === 'string' && !/AIza[0-9A-Za-z_-]{10,}/.test(error.message)
+        ? error.message
+        : 'Terjadi kesalahan saat memproses gambar.';
     return NextResponse.json(
-      { ok: false, message: error.message || 'Terjadi kesalahan saat memproses gambar.' },
-      { status: 500, headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate' } }
+      { ok: false, message: msg },
+      { status: 500, headers: NO_STORE_HEADERS }
     );
   }
 }

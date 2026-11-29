@@ -220,3 +220,9 @@ tests/           — Test suite
 - Code is readable and maintainable
 - Performance is acceptable
 - User requirements are met
+
+## Project Guardrails (AntiGravity-AnalisaSaham)
+
+- **Gemini SDK & Model Chain:** Always use `@google/genai` (`GoogleGenAI`, `ai.chats.create`, `ai.models.generateContent`, `chunk.text` getter — never legacy `@google/generative-ai` or `chunk.text()`). Keep primary model `gemini-4-hydrogen` with fallbacks `gemini-3.8-flash` and `gemini-3.5-flash-lite`; never add `gemini-1.5-*`, `2.0-*`, or `2.5-*` models. Omit `temperature`/`topP`/`topK`, set `maxOutputTokens >= 32768`, and use `thinkingConfig.thinkingLevel` (`MEDIUM` for analysis, `LOW` for OCR; never `MINIMAL` on `gemini-4-hydrogen` or `gemini-3.8-flash`). Keep `GEMINI_API_KEY` server-only (never `NEXT_PUBLIC_*`).
+- **Chat Context & Stream Sync:** Never overload `currentTicker` for `'screener'` or `'general'` prompts. Cross-component triggers (`ScreenerModal`, `BroksumModal`, `Header`, `IHSG` actions) must pass explicit options (`mode`, `ticker`, `screenerTickers`, `broksumOverride`, `resetContext`) to `handleSendMessage` instead of reading same-tick React closures, and must reset/abort active streams (`AbortController`) when switching contexts. Never pre-insert an empty `{ role: 'assistant', content: '' }` message before SSE text arrives.
+- **Test Module Resolution:** `tests/ts-loader.mjs` resolves relative paths only (not `@/`). Keep testable pure helpers in `lib/` using relative imports so `tests/*.test.ts` import and test real production code rather than duplicated inline snippets.

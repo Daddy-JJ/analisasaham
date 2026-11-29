@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import {
   TrendingUp,
   TrendingDown,
@@ -10,9 +10,6 @@ import {
   Flame,
   BarChart3,
   ChevronRight,
-  ShieldCheck,
-  AlertCircle,
-  ExternalLink,
 } from 'lucide-react';
 import { IdxBandarmologyData, formatIdrCompact } from '@/lib/idx-terminal';
 import { formatDotNumber } from '@/lib/broksum-parser';
@@ -31,38 +28,54 @@ function BandarmologyWidgetComponent({
   const [data, setData] = useState<IdxBandarmologyData | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   const cleanTicker = currentTicker ? currentTicker.trim().toUpperCase().replace(/\.JK$/, '').replace(/^\^/, '') : '';
 
   const loadLiveBroksum = useCallback(async (ticker: string) => {
+    abortRef.current?.abort();
+
     if (!ticker || ticker === 'IHSG' || ticker === 'JKSE') {
+      abortRef.current = null;
       setData(null);
       setError(null);
+      setIsLoading(false);
       return;
     }
 
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    setData(null);
     setIsLoading(true);
     setError(null);
 
     try {
-      const res = await fetch(`/api/broksum/live?ticker=${encodeURIComponent(ticker)}`);
+      const res = await fetch(`/api/broksum/live?ticker=${encodeURIComponent(ticker)}`, {
+        signal: controller.signal,
+      });
       const json = await res.json();
+      if (controller.signal.aborted) return;
       if (!res.ok || !json.ok) {
         throw new Error(json.message || 'Data tidak tersedia');
       }
       setData(json.data);
     } catch (err: any) {
+      if (err?.name === 'AbortError' || controller.signal.aborted) return;
       setError(err.message || 'Gagal memuat data live bandarmologi.');
       setData(null);
     } finally {
-      setIsLoading(false);
+      if (!controller.signal.aborted) {
+        setIsLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    if (cleanTicker) {
-      loadLiveBroksum(cleanTicker);
-    }
+    loadLiveBroksum(cleanTicker);
+    return () => {
+      abortRef.current?.abort();
+    };
   }, [cleanTicker, loadLiveBroksum]);
 
   if (cleanTicker === 'IHSG' || cleanTicker === 'JKSE') {

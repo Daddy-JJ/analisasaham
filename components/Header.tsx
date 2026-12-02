@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Search, TrendingUp, Layers, Compass, ShieldAlert, Cpu, FileSpreadsheet } from 'lucide-react';
+import { sanitizeTickerInput } from '@/lib/security';
 
 interface HeaderProps {
   currentTicker: string;
@@ -33,14 +34,16 @@ function HeaderComponent({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (isLoading) return;
-    if (searchInput.trim()) {
-      onSelectTicker(searchInput.trim().toUpperCase());
+    const clean = sanitizeTickerInput(searchInput);
+    if (clean) {
+      setSearchInput(clean);
+      onSelectTicker(clean);
     }
   };
 
   return (
-    <header className="border-b border-terminal-800 bg-terminal-950/80 backdrop-blur-md sticky top-0 z-30 px-4 py-3">
-      <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-3">
+    <header className="border-b border-terminal-800 bg-terminal-950/80 backdrop-blur-md sticky top-0 z-30 px-3 sm:px-4 py-3">
+      <div className="max-w-[1560px] mx-auto flex flex-col md:flex-row md:items-center justify-between gap-3">
         {/* Brand & Status */}
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2">
@@ -69,8 +72,9 @@ function HeaderComponent({
             <input
               id="ticker-search-input"
               type="text"
+              maxLength={12}
               value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value.toUpperCase())}
+              onChange={(e) => setSearchInput(sanitizeTickerInput(e.target.value))}
               placeholder="Ketik Ticker Saham (contoh: BBCA, TLKM, IHSG)..."
               aria-label="Cari Ticker Saham BEI"
               className="w-full pl-9 pr-20 py-1.5 text-sm bg-terminal-900 border border-terminal-700 rounded-lg text-slate-100 placeholder-slate-500 focus:outline-none focus:border-cyan-500 transition-colors uppercase font-mono"
@@ -129,7 +133,7 @@ function HeaderComponent({
       </div>
 
       {/* Action Pills Bar */}
-      <div className="max-w-7xl mx-auto mt-2.5 pt-2 border-t border-terminal-900/80 flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+      <div className="max-w-[1560px] mx-auto mt-2.5 pt-2 border-t border-terminal-900/80 flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
         <span className="text-[11px] text-slate-500 font-mono flex items-center gap-1 shrink-0">
           <Compass className="w-3 h-3 text-cyan-400" aria-hidden="true" /> Jalur Analisa:
         </span>

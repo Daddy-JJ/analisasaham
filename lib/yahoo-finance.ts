@@ -25,7 +25,7 @@ export interface StockQuoteData {
 
 export function normalizeTicker(tickerInput: string): string {
   const clean = tickerInput.trim().toUpperCase();
-  if (clean === 'IHSG' || clean === '^JKSE' || clean === 'COMPOSITE') {
+  if (clean === 'IHSG' || clean === 'JKSE' || clean === '^JKSE' || clean === 'COMPOSITE') {
     return '^JKSE';
   }
   if (clean.endsWith('.JK') || clean.startsWith('^')) {
@@ -86,6 +86,7 @@ export async function fetchStockData(tickerInput: string): Promise<StockQuoteDat
   const url = `https://query2.finance.yahoo.com/v8/finance/chart/${encodedSymbol}?interval=1d&range=1y`;
 
   const response = await fetch(url, {
+    signal: AbortSignal.timeout(7000),
     headers: {
       'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
       'Accept': 'application/json',

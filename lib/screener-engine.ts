@@ -189,6 +189,7 @@ async function fetchTickerBars(ticker: string, userAgent: string) {
   const url = `https://query2.finance.yahoo.com/v8/finance/chart/${symbol}?interval=1d&range=3mo`;
 
   const res = await fetch(url, {
+    signal: AbortSignal.timeout(6000),
     headers: {
       'User-Agent': userAgent,
       'Accept': 'application/json',

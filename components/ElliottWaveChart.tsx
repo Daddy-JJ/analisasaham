@@ -2,21 +2,17 @@
 
 import React, { useEffect, useRef, useState, useMemo } from 'react';
 import {
-  TrendingUp,
   AlertTriangle,
   CheckCircle2,
-  Layers,
   Sparkles,
   ShieldAlert,
-  Target,
-  ArrowRight,
-  Maximize2,
-  RotateCcw,
   Compass,
 } from 'lucide-react';
 import { StockQuoteData } from '@/lib/yahoo-finance';
 import {
   calculateElliottWaveProjections,
+  formatChartPriceTick,
+  computeInitialVisibleLogicalRange,
   ElliottWaveAnalysis,
 } from '@/lib/elliott-wave';
 import { formatDotNumber } from '@/lib/broksum-parser';
@@ -57,12 +53,20 @@ function applyFibonacciPriceLines(candleSeries: any, ew: ElliottWaveAnalysis): a
   return [p3Line, p5Line, invLine, fibLine];
 }
 
+export interface ChartUiState {
+  showProjection: boolean;
+  showFibLevels: boolean;
+  showRulesInfo: boolean;
+}
+
 interface ElliottWaveChartProps {
   stockData: StockQuoteData | null;
   currentTicker: string;
   onSendToChat?: (prompt: string) => void;
   height?: number | 'auto';
   className?: string;
+  uiState?: ChartUiState;
+  onUiStateChange?: (next: ChartUiState) => void;
 }
 
 function ElliottWaveChartComponent({
@@ -71,6 +75,8 @@ function ElliottWaveChartComponent({
   onSendToChat,
   height = 'auto',
   className = '',
+  uiState,
+  onUiStateChange,
 }: ElliottWaveChartProps) {
   const chartContainerRef = useRef<HTMLDivElement>(null);
   const chartInstanceRef = useRef<any>(null);
@@ -80,10 +86,25 @@ function ElliottWaveChartComponent({
   const priceLinesRef = useRef<any[]>([]);
 
   // User Interactive Toggles: ONLY Wave (3-4-5) projection is enabled by default
-  const [showProjection, setShowProjection] = useState(true);
-  const [showFibLevels, setShowFibLevels] = useState(false);
-  const [showVolume, setShowVolume] = useState(true);
-  const [showRulesInfo, setShowRulesInfo] = useState(false);
+  const [localUiState, setLocalUiState] = useState<ChartUiState>({
+    showProjection: true,
+    showFibLevels: false,
+    showRulesInfo: false,
+  });
+  const activeUiState = uiState ?? localUiState;
+  const { showProjection, showFibLevels, showRulesInfo } = activeUiState;
+  const updateUiState = (patch: Partial<ChartUiState>) => {
+    const next = { ...activeUiState, ...patch };
+    if (onUiStateChange) {
+      onUiStateChange(next);
+    } else {
+      setLocalUiState(next);
+    }
+  };
+  const setShowProjection = (next: boolean) => updateUiState({ showProjection: next });
+  const setShowFibLevels = (next: boolean) => updateUiState({ showFibLevels: next });
+  const setShowRulesInfo = (next: boolean) => updateUiState({ showRulesInfo: next });
+  const [showVolume] = useState(true);
   const isAutoHeight = height === 'auto';
 
   const showProjectionRef = useRef(showProjection);
@@ -106,6 +127,15 @@ function ElliottWaveChartComponent({
     let isDisposed = false;
     let resizeObserver: ResizeObserver | null = null;
     let resizeListener: (() => void) | null = null;
+    let initialRangeRafId = 0;
+    let userInteracted = false;
+
+    const markUserInteracted = () => {
+      userInteracted = true;
+    };
+    container.addEventListener('pointerdown', markUserInteracted, { passive: true });
+    container.addEventListener('wheel', markUserInteracted, { passive: true });
+    container.addEventListener('touchstart', markUserInteracted, { passive: true });
 
     // Dynamically import Lightweight Charts to guarantee 100% safe client-side execution
     import('lightweight-charts').then((lc) => {
@@ -124,7 +154,7 @@ function ElliottWaveChartComponent({
         projLineSeriesRef.current = null;
         priceLinesRef.current = [];
       }
-      container.innerHTML = '';
+      container.replaceChildren();
 
       const initialWidth = Math.max(container.clientWidth || 720, 280);
       const initialHeight = isAutoHeight
@@ -133,10 +163,19 @@ function ElliottWaveChartComponent({
         ? height
         : 400;
 
+      const chartPriceFormat = {
+        type: 'custom' as const,
+        minMove: 1,
+        formatter: (price: number) => formatChartPriceTick(price),
+      };
+
       // 1. Create Chart Instance
       const chart = lc.createChart(container, {
         width: initialWidth,
         height: initialHeight,
+        localization: {
+          priceFormatter: (price: number) => formatChartPriceTick(price),
+        },
         layout: {
           background: { type: lc.ColorType.Solid, color: '#080c14' },
           textColor: '#94a3b8',
@@ -166,7 +205,7 @@ function ElliottWaveChartComponent({
           borderColor: 'rgba(30, 41, 59, 0.8)',
           scaleMargins: {
             top: 0.1,
-            bottom: 0.25,
+            bottom: 0.16,
           },
         },
         timeScale: {
@@ -175,63 +214,43 @@ function ElliottWaveChartComponent({
           secondsVisible: false,
           fixLeftEdge: false,
           fixRightEdge: false,
+          lockVisibleTimeRangeOnResize: true,
+          rightOffset: 18,
         },
       });
 
       chartInstanceRef.current = chart;
 
       // 2. Candlestick Series (Historical EOD)
+      const candleSeriesOptions = {
+        upColor: '#10b981',
+        downColor: '#f43f5e',
+        borderVisible: false,
+        wickUpColor: '#10b981',
+        wickDownColor: '#f43f5e',
+        priceFormat: chartPriceFormat,
+        autoscaleInfoProvider: (original: any) => {
+          const res = original();
+          if (!res) return null;
+          let max = res.priceRange.maxValue;
+          let min = res.priceRange.minValue;
+          if (ew) {
+            max = Math.max(max, ew.p3.price * 1.04, ew.p5.price * 1.08);
+            min = Math.max(1, Math.min(min, ew.invalidationLevel * 0.96, ew.p0.price * 0.96));
+          }
+          return {
+            priceRange: {
+              minValue: min,
+              maxValue: max,
+            },
+            margins: res.margins,
+          };
+        },
+      };
+
       const candleSeries = (chart as any).addCandlestickSeries
-        ? (chart as any).addCandlestickSeries({
-            upColor: '#10b981',
-            downColor: '#f43f5e',
-            borderVisible: false,
-            wickUpColor: '#10b981',
-            wickDownColor: '#f43f5e',
-            priceFormat: { type: 'price', precision: 0, minMove: 1 },
-            autoscaleInfoProvider: (original: any) => {
-              const res = original();
-              if (!res) return null;
-              let max = res.priceRange.maxValue;
-              let min = res.priceRange.minValue;
-              if (ew) {
-                max = Math.max(max, ew.p3.price * 1.03, ew.p5.price * 1.05);
-                min = Math.max(1, Math.min(min, ew.invalidationLevel * 0.96, ew.p0.price * 0.96));
-              }
-              return {
-                priceRange: {
-                  minValue: min,
-                  maxValue: max,
-                },
-                margins: res.margins,
-              };
-            },
-          })
-        : chart.addSeries(lc.CandlestickSeries, {
-            upColor: '#10b981',
-            downColor: '#f43f5e',
-            borderVisible: false,
-            wickUpColor: '#10b981',
-            wickDownColor: '#f43f5e',
-            priceFormat: { type: 'price', precision: 0, minMove: 1 },
-            autoscaleInfoProvider: (original: any) => {
-              const res = original();
-              if (!res) return null;
-              let max = res.priceRange.maxValue;
-              let min = res.priceRange.minValue;
-              if (ew) {
-                max = Math.max(max, ew.p3.price * 1.03, ew.p5.price * 1.05);
-                min = Math.max(1, Math.min(min, ew.invalidationLevel * 0.96, ew.p0.price * 0.96));
-              }
-              return {
-                priceRange: {
-                  minValue: min,
-                  maxValue: max,
-                },
-                margins: res.margins,
-              };
-            },
-          });
+        ? (chart as any).addCandlestickSeries(candleSeriesOptions)
+        : chart.addSeries(lc.CandlestickSeries, candleSeriesOptions);
 
       candleSeriesRef.current = candleSeries;
 
@@ -257,17 +276,14 @@ function ElliottWaveChartComponent({
       candleSeries.setData(candleData);
 
       // 3. Volume Histogram Series (Dedicated volume scale so it doesn't affect price axis)
+      const volumeSeriesOptions = {
+        priceFormat: { type: 'volume' as const },
+        priceScaleId: 'volume',
+        visible: showVolumeRef.current,
+      };
       const volumeSeries = (chart as any).addHistogramSeries
-        ? (chart as any).addHistogramSeries({
-            priceFormat: { type: 'volume' },
-            priceScaleId: 'volume',
-            visible: showVolumeRef.current,
-          })
-        : chart.addSeries(lc.HistogramSeries, {
-            priceFormat: { type: 'volume' },
-            priceScaleId: 'volume',
-            visible: showVolumeRef.current,
-          });
+        ? (chart as any).addHistogramSeries(volumeSeriesOptions)
+        : chart.addSeries(lc.HistogramSeries, volumeSeriesOptions);
 
       volumeSeriesRef.current = volumeSeries;
 
@@ -275,7 +291,7 @@ function ElliottWaveChartComponent({
         if (chart.priceScale('volume')) {
           chart.priceScale('volume').applyOptions({
             scaleMargins: {
-              top: 0.8,
+              top: 0.85,
               bottom: 0,
             },
           });
@@ -294,44 +310,36 @@ function ElliottWaveChartComponent({
       volumeSeries.setData(volumeData);
 
       // 4. Historical Wave Path (Solid Line Connecting 0 -> 1 -> 2 -> Current)
+      const histLineOptions = {
+        color: '#38bdf8', // Neon Cyan
+        lineWidth: 2 as const,
+        lineStyle: lc.LineStyle.Solid,
+        priceLineVisible: false,
+        lastValueVisible: false,
+        priceFormat: chartPriceFormat,
+      };
       const histLineSeries = (chart as any).addLineSeries
-        ? (chart as any).addLineSeries({
-            color: '#38bdf8', // Neon Cyan
-            lineWidth: 2,
-            lineStyle: lc.LineStyle.Solid,
-            priceLineVisible: false,
-            lastValueVisible: false,
-          })
-        : chart.addSeries(lc.LineSeries, {
-            color: '#38bdf8',
-            lineWidth: 2,
-            lineStyle: lc.LineStyle.Solid,
-            priceLineVisible: false,
-            lastValueVisible: false,
-          });
+        ? (chart as any).addLineSeries(histLineOptions)
+        : chart.addSeries(lc.LineSeries, histLineOptions);
 
       histLineSeries.setData(ensureStrictAscending(ew.historicalPath));
 
       // 5. Projected Wave Path (Dashed Line Connecting Current -> 3 -> 4 -> 5)
+      const projLineOptions = {
+        color: '#a855f7', // Purple Neon
+        lineWidth: 2 as const,
+        lineStyle: lc.LineStyle.Dashed,
+        priceLineVisible: false,
+        lastValueVisible: false,
+        visible: showProjectionRef.current,
+        priceFormat: chartPriceFormat,
+      };
       const projLineSeries = (chart as any).addLineSeries
-        ? (chart as any).addLineSeries({
-            color: '#a855f7', // Purple Neon
-            lineWidth: 2,
-            lineStyle: lc.LineStyle.Dashed,
-            priceLineVisible: false,
-            lastValueVisible: false,
-            visible: showProjectionRef.current,
-          })
-        : chart.addSeries(lc.LineSeries, {
-            color: '#a855f7',
-            lineWidth: 2,
-            lineStyle: lc.LineStyle.Dashed,
-            priceLineVisible: false,
-            lastValueVisible: false,
-            visible: showProjectionRef.current,
-          });
+        ? (chart as any).addLineSeries(projLineOptions)
+        : chart.addSeries(lc.LineSeries, projLineOptions);
 
-      projLineSeries.setData(ensureStrictAscending(ew.projectedPath));
+      const cleanProjData = ensureStrictAscending(ew.projectedPath);
+      projLineSeries.setData(cleanProjData);
       projLineSeriesRef.current = projLineSeries;
 
       // 6. Wave Markers on historical & projected points
@@ -421,8 +429,30 @@ function ElliottWaveChartComponent({
         } catch {}
       }
 
-      // Fit content nicely
-      chart.timeScale().fitContent();
+      const candleTimes = candleData.map((d) => d.time);
+      const lastCandleTime = candleTimes[candleTimes.length - 1] ?? '';
+      const futureBarsCount = cleanProjData.filter((pt) => pt.time > lastCandleTime).length;
+
+      const applyActiveWaveViewport = (targetWidth?: number) => {
+        if (!chartInstanceRef.current || candleData.length === 0) return;
+        const width = Math.max(280, Math.floor(targetWidth ?? container.clientWidth ?? initialWidth));
+        const range = computeInitialVisibleLogicalRange({
+          totalHistoricalBars: candleData.length,
+          projectedBarsCount: futureBarsCount,
+          p0Time: ew.p0.time,
+          barTimes: candleTimes,
+          chartWidthPx: width,
+        });
+        chartInstanceRef.current.timeScale().setVisibleLogicalRange(range);
+      };
+
+      // Frame active Wave (0)-(5) with guaranteed right-side margin after layout settles
+      applyActiveWaveViewport(initialWidth);
+      initialRangeRafId = window.requestAnimationFrame(() => {
+        if (!isDisposed && !userInteracted) {
+          applyActiveWaveViewport();
+        }
+      });
 
       // Observe container size directly so split/full view switches resize smoothly without layout shift
       const syncChartDimensions = (nextWidth?: number, nextHeight?: number) => {
@@ -435,6 +465,10 @@ function ElliottWaveChartComponent({
           chartInstanceRef.current.applyOptions({ width, height: measuredHeight });
         } else {
           chartInstanceRef.current.applyOptions({ width });
+        }
+
+        if (!userInteracted) {
+          applyActiveWaveViewport(width);
         }
       };
 
@@ -454,6 +488,12 @@ function ElliottWaveChartComponent({
 
     return () => {
       isDisposed = true;
+      if (initialRangeRafId) {
+        window.cancelAnimationFrame(initialRangeRafId);
+      }
+      container.removeEventListener('pointerdown', markUserInteracted);
+      container.removeEventListener('wheel', markUserInteracted);
+      container.removeEventListener('touchstart', markUserInteracted);
       resizeObserver?.disconnect();
       if (resizeListener) {
         window.removeEventListener('resize', resizeListener);
@@ -542,7 +582,7 @@ function ElliottWaveChartComponent({
   return (
     <div className={`w-full h-full flex flex-col space-y-2.5 bg-terminal-950 border border-terminal-800 rounded-xl p-3 shadow-2xl min-w-0 ${className}`}>
       {/* Top Header Toolbar */}
-      <div className="flex items-start justify-between flex-wrap gap-2 border-b border-terminal-800/80 pb-2.5">
+      <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2 border-b border-terminal-800/80 pb-2.5">
         <div className="flex items-center gap-2 min-w-0">
           <div className="p-1.5 rounded-lg bg-cyan-950 border border-cyan-800 text-cyan-400 shrink-0">
             <Compass className="w-4 h-4" aria-hidden="true" />
@@ -676,14 +716,15 @@ function ElliottWaveChartComponent({
         </div>
       )}
 
-      {/* Main Lightweight Charts Canvas Container */}
+      {/* Main Lightweight Charts Canvas Container (decoupled from flex intrinsic sizing) */}
       <div
-        ref={chartContainerRef}
-        className={`w-full rounded-lg overflow-hidden border border-terminal-850 bg-terminal-950 relative ${
-          isAutoHeight ? 'flex-1 min-h-[300px]' : ''
+        className={`relative w-full rounded-lg overflow-hidden border border-terminal-850 bg-terminal-950 ${
+          isAutoHeight ? 'flex-1 min-h-[280px]' : ''
         }`}
         style={isAutoHeight ? undefined : { height }}
-      />
+      >
+        <div ref={chartContainerRef} className="absolute inset-0" />
+      </div>
 
       {/* Bottom Chart Footer Legend */}
       <div className="flex items-center justify-between text-[10px] text-slate-400 px-1 pt-0.5 flex-wrap gap-2">

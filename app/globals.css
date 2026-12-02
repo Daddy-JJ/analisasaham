@@ -152,7 +152,7 @@ dialog::backdrop {
 /* Isolate reflow in multi-pane terminal columns during high-frequency SSE streaming */
 .terminal-pane {
   content-visibility: auto;
-  contain-intrinsic-size: auto 380px auto 520px;
+  contain-intrinsic-size: auto 420px auto 520px;
 }
 
 @supports not (content-visibility: auto) {
@@ -181,5 +181,30 @@ dialog::backdrop {
 @container bandar-card (inline-size >= 340px) {
   .bandar-metrics-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Container-aware Detail Emiten layout */
+.detail-card-wrap {
+  container: detail-card / inline-size;
+}
+
+.detail-card-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.875rem;
+}
+
+@container detail-card (inline-size >= 560px) {
+  .detail-card-grid {
+    grid-template-columns: minmax(0, 1.35fr) minmax(240px, 1fr);
+    align-items: stretch;
+  }
+
+  .detail-card-actions {
+    border-top: 0;
+    border-inline-start: 1px solid rgba(22, 37, 59, 0.8);
+    padding-top: 0;
+    padding-inline-start: 0.875rem;
   }
 }

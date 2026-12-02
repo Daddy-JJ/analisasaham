@@ -33,6 +33,8 @@ interface ChatInterfaceProps {
   currentTicker: string;
   chatContext: ChatSessionContext;
   className?: string;
+  draftInput?: string;
+  onDraftChange?: (value: string) => void;
 }
 
 export default function ChatInterface({
@@ -46,8 +48,12 @@ export default function ChatInterface({
   currentTicker,
   chatContext,
   className = 'h-[calc(100dvh-188px)] min-h-[460px] max-h-[820px]',
+  draftInput,
+  onDraftChange,
 }: ChatInterfaceProps) {
-  const [input, setInput] = useState('');
+  const [localInput, setLocalInput] = useState('');
+  const input = draftInput !== undefined ? draftInput : localInput;
+  const setInput = onDraftChange ?? setLocalInput;
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const prevVisibleCountRef = useRef(0);
@@ -240,7 +246,23 @@ export default function ChatInterface({
                   <p className="whitespace-pre-wrap">{message.content}</p>
                 ) : (
                   <div className="overflow-x-auto">
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                    <ReactMarkdown
+                      remarkPlugins={[remarkGfm]}
+                      disallowedElements={['img']}
+                      components={{
+                        a: ({ href, children, ...props }) => (
+                          <a
+                            {...props}
+                            href={href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-cyan-400 underline underline-offset-2 hover:text-cyan-300"
+                          >
+                            {children}
+                          </a>
+                        ),
+                      }}
+                    >
                       {message.content}
                     </ReactMarkdown>
                   </div>

@@ -29,7 +29,7 @@ const MAXLONG_BASE_URL = process.env.MAXLONG_API_BASE_URL || 'https://eod.maxlon
  */
 export function normalizeTickerForMaxlong(tickerInput: string): string {
   const clean = (tickerInput || '').trim().toUpperCase();
-  if (clean === '^JKSE' || clean === 'IHSG' || clean === 'COMPOSITE') {
+  if (clean === '^JKSE' || clean === 'JKSE' || clean === 'IHSG' || clean === 'COMPOSITE') {
     return 'IHSG';
   }
   return clean.replace(/\.JK$/i, '').replace(/^\^/, '');
@@ -68,6 +68,7 @@ export async function fetchMaxlong<T = any>(
   try {
     const res = await fetch(url, {
       ...options,
+      signal: options.signal ?? AbortSignal.timeout(5000),
       headers,
     });
 

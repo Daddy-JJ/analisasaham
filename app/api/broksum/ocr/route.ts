@@ -2,12 +2,16 @@ import { NextRequest, NextResponse } from 'next/server';
 import { ThinkingLevel } from '@google/genai';
 import { getGeminiClient, getCandidateGeminiModels } from '@/lib/gemini';
 import { parseBroksumText } from '@/lib/broksum-parser';
+import { enforceApiRateLimit } from '@/lib/api-rate-limit';
+import {
+  NO_STORE_HEADERS,
+  isValidIdxTickerInput,
+  parseAndValidateOcrImage,
+  combineAbortSignals,
+  toSafePublicErrorMessage,
+} from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
-
-const NO_STORE_HEADERS = {
-  'Cache-Control': 'no-store, no-cache, must-revalidate',
-};
 
 const AUTO_OCR_PROMPT = `You are an expert financial OCR assistant specialized in Indonesian stock market screenshots from apps like Stockbit, IPOT, Mirae Asset, RTI Business, and Neo HOTS.
 The screenshot may contain a Broker Summary (Broksum), an Orderbook, or both.
@@ -105,6 +109,9 @@ function selectOcrPrompt(mode: string): string {
 }
 
 export async function POST(request: NextRequest) {
+  const limited = enforceApiRateLimit(request, 'broksum-ocr', 15, 60_000);
+  if (limited) return limited;
+
   try {
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== 'object') {
@@ -120,33 +127,27 @@ export async function POST(request: NextRequest) {
       mode?: string;
     };
 
-    if (!image || typeof image !== 'string') {
+    const cleanTicker = typeof ticker === 'string' ? ticker.trim().toUpperCase() : '';
+    if (cleanTicker && !isValidIdxTickerInput(cleanTicker)) {
       return NextResponse.json(
-        { ok: false, message: 'Data gambar (base64) tidak ditemukan.' },
+        { ok: false, message: 'Format kode saham tidak valid.' },
         { status: 400, headers: NO_STORE_HEADERS }
       );
     }
 
-    let mimeType = 'image/png';
-    let base64Data = image;
-    if (image.startsWith('data:')) {
-      const match = image.match(/^data:([^;]+);base64,(.+)$/);
-      if (match) {
-        mimeType = match[1];
-        base64Data = match[2];
-      }
-    }
-
-    if (base64Data.length > 5 * 1024 * 1024) {
+    const parsedImage = parseAndValidateOcrImage(image);
+    if (!parsedImage.ok) {
       return NextResponse.json(
-        { ok: false, message: 'Ukuran file screenshot terlalu besar (maksimal 5MB).' },
+        { ok: false, message: parsedImage.message },
         { status: 400, headers: NO_STORE_HEADERS }
       );
     }
 
+    const { mimeType, base64Data } = parsedImage;
     const ai = getGeminiClient();
     const selectedPrompt = selectOcrPrompt(mode);
     const candidateModels = getCandidateGeminiModels();
+    const abortSignal = combineAbortSignals(request.signal, 45_000);
     let extractedText = '';
     let lastError: unknown = null;
 
@@ -173,7 +174,7 @@ export async function POST(request: NextRequest) {
             thinkingConfig: {
               thinkingLevel: ThinkingLevel.LOW,
             },
-            abortSignal: request.signal,
+            abortSignal,
           },
         });
 
@@ -195,23 +196,22 @@ export async function POST(request: NextRequest) {
       throw lastError || new Error('Gagal mengekstrak data dari gambar screenshot. Pastikan gambar jelas dan coba lagi.');
     }
 
-    const parsed = parseBroksumText(extractedText, ticker);
+    const parsed = parseBroksumText(extractedText, cleanTicker);
 
-    return NextResponse.json({
-      ok: true,
-      text: extractedText,
-      detectedTicker: parsed.detectedTicker || ticker,
-      mode,
-      parsed,
-    });
-  } catch (error: any) {
-    console.error('Error in /api/broksum/ocr:', error);
-    const msg =
-      typeof error?.message === 'string' && !/AIza[0-9A-Za-z_-]{10,}/.test(error.message)
-        ? error.message
-        : 'Terjadi kesalahan saat memproses gambar.';
     return NextResponse.json(
-      { ok: false, message: msg },
+      {
+        ok: true,
+        text: extractedText,
+        detectedTicker: parsed.detectedTicker || cleanTicker,
+        mode,
+        parsed,
+      },
+      { headers: NO_STORE_HEADERS }
+    );
+  } catch (error: unknown) {
+    console.error('Error in /api/broksum/ocr:', error);
+    return NextResponse.json(
+      { ok: false, message: toSafePublicErrorMessage(error, 'Terjadi kesalahan saat memproses gambar.') },
       { status: 500, headers: NO_STORE_HEADERS }
     );
   }

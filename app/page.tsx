@@ -2,24 +2,22 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Header from '@/components/Header';
-import TradingPlanCard from '@/components/TradingPlanCard';
-import ChatInterface from '@/components/ChatInterface';
 import BroksumModal from '@/components/BroksumModal';
 import ScreenerModal from '@/components/ScreenerModal';
-import TradingViewWidget from '@/components/TradingViewWidget';
-import ElliottWaveChart from '@/components/ElliottWaveChart';
-import BandarmologyWidget from '@/components/BandarmologyWidget';
+import TerminalWorkspace, { type TerminalViewMode } from '@/components/TerminalWorkspace';
+import type { ChartUiState } from '@/components/ElliottWaveChart';
 import { StockQuoteData } from '@/lib/yahoo-finance';
+import { sanitizeTickerInput } from '@/lib/security';
+import { streamChatAnalysis } from '@/lib/chat-stream';
 import {
   type ChatMode,
   type ChatSessionContext,
   type ChatMessage,
   formatChatContextLabel,
   normalizeComparableTicker,
-  parseSseChunkLines,
+  shouldShowBandarmologyForTicker,
   applySseEventToMessages,
   cleanupAbortedAssistantMessage,
-  shouldAcceptMetaStockData,
 } from '@/lib/chat-context';
 import { MessageSquare, LineChart, Columns, Compass } from 'lucide-react';
 
@@ -31,6 +29,7 @@ interface SendMessageOptions {
   broksumOverride?: string;
   resetContext?: boolean;
   abortExisting?: boolean;
+  scrollToChat?: boolean;
 }
 
 function areContextsEqual(a: ChatSessionContext, b: ChatSessionContext): boolean {
@@ -50,8 +49,6 @@ function areContextsEqual(a: ChatSessionContext, b: ChatSessionContext): boolean
   }
   return false;
 }
-
-type TerminalViewMode = 'split' | 'wave' | 'chart' | 'chat';
 
 const VIEW_TABS: Array<{ id: TerminalViewMode; label: string; activeClass: string; inactiveClass: string }> = [
   {
@@ -92,6 +89,13 @@ export default function Home() {
   const [isBroksumModalOpen, setIsBroksumModalOpen] = useState(false);
   const [isScreenerModalOpen, setIsScreenerModalOpen] = useState(false);
   const [viewMode, setViewMode] = useState<TerminalViewMode>('split');
+  const [chatDraft, setChatDraft] = useState('');
+  const [chartUiState, setChartUiState] = useState<ChartUiState>({
+    showProjection: true,
+    showFibLevels: false,
+    showRulesInfo: false,
+  });
+  const [chatFocusScrollSeq, setChatFocusScrollSeq] = useState(0);
   const [politeStatus, setPoliteStatus] = useState('');
   const [errorAlert, setErrorAlert] = useState('');
 
@@ -106,6 +110,7 @@ export default function Home() {
   const messageSeqRef = useRef(0);
   const chatRegionRef = useRef<HTMLDivElement>(null);
   const shouldFocusChatRef = useRef(false);
+  const pendingScrollToChatRef = useRef(false);
 
   currentTickerRef.current = currentTicker;
   chatContextRef.current = chatContext;
@@ -116,6 +121,7 @@ export default function Home() {
 
   const currentBroksumKey = normalizeComparableTicker(currentTicker) || 'BBCA';
   const currentBroksumText = broksumByTicker[currentBroksumKey] ?? '';
+  const showBandarmology = shouldShowBandarmologyForTicker(currentTicker);
 
   // Fetch real-time market data whenever ticker changes, aborting stale requests
   const loadMarketData = useCallback(async (ticker: string, signal?: AbortSignal) => {
@@ -146,13 +152,34 @@ export default function Home() {
     return () => controller.abort();
   }, [currentTicker, loadMarketData]);
 
-  // Shift focus to chat only after native <dialog> has closed and returned focus
+  // Shift focus & smooth-scroll to chat after modals close and tabpanel mounts
   useEffect(() => {
-    if (!isScreenerModalOpen && !isBroksumModalOpen && shouldFocusChatRef.current) {
+    if (isScreenerModalOpen || isBroksumModalOpen) return;
+    if (!shouldFocusChatRef.current && !pendingScrollToChatRef.current) return;
+    if (viewMode !== 'split' && viewMode !== 'chat') return;
+
+    const rafId = window.requestAnimationFrame(() => {
+      const shouldFocus = shouldFocusChatRef.current;
+      const shouldScroll = pendingScrollToChatRef.current;
       shouldFocusChatRef.current = false;
-      chatRegionRef.current?.focus();
-    }
-  }, [isScreenerModalOpen, isBroksumModalOpen]);
+      pendingScrollToChatRef.current = false;
+
+      const region = chatRegionRef.current;
+      if (!region) return;
+      if (shouldScroll && typeof region.scrollIntoView === 'function') {
+        const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        region.scrollIntoView({
+          behavior: prefersReducedMotion ? 'auto' : 'smooth',
+          block: 'start',
+        });
+      }
+      if (shouldFocus) {
+        region.focus({ preventScroll: shouldScroll });
+      }
+    });
+
+    return () => window.cancelAnimationFrame(rafId);
+  }, [isScreenerModalOpen, isBroksumModalOpen, viewMode, chatFocusScrollSeq]);
 
   // Clean up any active chat stream on unmount
   useEffect(() => {
@@ -182,8 +209,10 @@ export default function Home() {
 
   const handleSelectTicker = useCallback(
     (newTicker: string) => {
-      const clean = newTicker.trim().toUpperCase();
-      if (!clean || (clean === currentTickerRef.current && chatContextRef.current.mode === 'ticker')) {
+      const sanitized = sanitizeTickerInput(newTicker);
+      if (!sanitized) return;
+      const clean = normalizeComparableTicker(sanitized) === 'IHSG' ? 'IHSG' : sanitized;
+      if (clean === currentTickerRef.current && chatContextRef.current.mode === 'ticker') {
         return;
       }
 
@@ -226,6 +255,12 @@ export default function Home() {
 
       // Switch view mode to split if user is on chart-only or wave-only mode so they see the AI response
       setViewMode((prev) => (prev === 'chart' || prev === 'wave' ? 'split' : prev));
+      if (options?.scrollToChat) {
+        pendingScrollToChatRef.current = true;
+      }
+      if (options?.scrollToChat || shouldFocusChatRef.current) {
+        setChatFocusScrollSeq((seq) => seq + 1);
+      }
 
       const effectiveMode: ChatMode = options?.mode ?? chatContextRef.current.mode;
       let effectiveContext: ChatSessionContext;
@@ -247,14 +282,12 @@ export default function Home() {
           (chatContextRef.current.mode === 'general' ? chatContextRef.current.label : 'Umum');
         effectiveContext = { mode: 'general', label };
       } else {
-        const targetTicker = (
+        const targetTicker = sanitizeTickerInput(
           options?.ticker ??
-          (chatContextRef.current.mode === 'ticker'
-            ? chatContextRef.current.ticker
-            : currentTickerRef.current)
-        )
-          .trim()
-          .toUpperCase();
+            (chatContextRef.current.mode === 'ticker'
+              ? chatContextRef.current.ticker
+              : currentTickerRef.current)
+        );
         effectiveTicker = targetTicker;
         effectiveContext = { mode: 'ticker', ticker: targetTicker };
 
@@ -320,107 +353,36 @@ export default function Home() {
       let completedNormally = false;
 
       try {
-        const res = await fetch('/api/chat', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+        await streamChatAnalysis({
+          prompt: trimmed,
+          mode: effectiveMode,
+          ticker: effectiveMode === 'ticker' ? effectiveTicker : null,
+          screenerTickers: effectiveContext.mode === 'screener' ? effectiveContext.tickers : undefined,
+          broksumText: effectiveBroksum,
+          history: effectiveHistory,
+          context: effectiveContext,
           signal,
-          body: JSON.stringify({
-            prompt: trimmed,
-            mode: effectiveMode,
-            ticker: effectiveMode === 'ticker' ? effectiveTicker : null,
-            screenerTickers: effectiveContext.mode === 'screener' ? effectiveContext.tickers : undefined,
-            broksumText: effectiveBroksum,
-            history: effectiveHistory,
-          }),
-        });
-
-        if (chatRequestIdRef.current !== requestId) return;
-
-        if (!res.ok) {
-          const errorJson = await res.json().catch(() => ({}));
-          throw new Error(errorJson.message || `Server error: ${res.status}`);
-        }
-
-        if (!res.body) {
-          throw new Error('ReadableStream not supported by browser.');
-        }
-
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = '';
-        let pendingText = '';
-        let hasRenderedAssistant = false;
-        let lastFlush = 0;
-
-        const flushText = (force = false) => {
-          if (!pendingText || chatRequestIdRef.current !== requestId) return;
-          const now = Date.now();
-          if (force || !hasRenderedAssistant || now - lastFlush >= 60) {
-            const chunkToApply = pendingText;
-            pendingText = '';
-            hasRenderedAssistant = true;
-            lastFlush = now;
+          isCurrentRequest: () => chatRequestIdRef.current === requestId,
+          onMetaStockData: (incoming) => setStockData((prev) => ({ ...(prev || {}), ...incoming })),
+          onTextChunk: (chunk) =>
             setMessages((prev) =>
               applySseEventToMessages(prev, assistantMessageId, {
                 type: 'text',
-                content: chunkToApply,
+                content: chunk,
+              })
+            ),
+          onErrorEvent: (errMsg) => {
+            setErrorAlert(errMsg);
+            setMessages((prev) =>
+              applySseEventToMessages(prev, assistantMessageId, {
+                type: 'error',
+                message: errMsg,
               })
             );
-          }
-        };
+          },
+        });
 
-        const processEvents = (events: Array<Record<string, unknown>>) => {
-          for (const parsed of events) {
-            if (chatRequestIdRef.current !== requestId) return;
-
-            if (parsed.type === 'meta' && parsed.stockData && typeof parsed.stockData === 'object') {
-              const incoming = parsed.stockData as StockQuoteData;
-              if (shouldAcceptMetaStockData(effectiveContext, incoming, effectiveTicker)) {
-                setStockData((prev) => ({ ...(prev || {}), ...incoming }));
-              }
-            } else if (parsed.type === 'text' && typeof parsed.content === 'string') {
-              pendingText += parsed.content;
-              flushText(false);
-            } else if (parsed.type === 'error') {
-              flushText(true);
-              const errMsg =
-                typeof parsed.message === 'string' && parsed.message.trim()
-                  ? parsed.message
-                  : 'Stream generation failed.';
-              setErrorAlert(errMsg);
-              setMessages((prev) =>
-                applySseEventToMessages(prev, assistantMessageId, {
-                  type: 'error',
-                  message: errMsg,
-                })
-              );
-            }
-          }
-        };
-
-        while (true) {
-          const { done, value } = await reader.read();
-          if (chatRequestIdRef.current !== requestId) {
-            await reader.cancel().catch(() => {});
-            return;
-          }
-
-          if (done) {
-            const finalDecoded = decoder.decode();
-            const flushed = parseSseChunkLines(buffer, finalDecoded, true);
-            buffer = flushed.remainingBuffer;
-            processEvents(flushed.events);
-            break;
-          }
-
-          const decoded = decoder.decode(value, { stream: true });
-          const parsedChunk = parseSseChunkLines(buffer, decoded, false);
-          buffer = parsedChunk.remainingBuffer;
-          processEvents(parsedChunk.events);
-        }
-
-        flushText(true);
-        completedNormally = true;
+        completedNormally = chatRequestIdRef.current === requestId;
       } catch (err: any) {
         if (chatRequestIdRef.current !== requestId) return;
 
@@ -432,7 +394,7 @@ export default function Home() {
         const errMessage =
           err?.name === 'TimeoutError'
             ? 'Permintaan ke Gemini melebihi batas waktu (90 detik). Silakan coba lagi.'
-            : err?.message || 'Periksa koneksi atau konfigurasi GEMINI_API_KEY.';
+            : err?.message || 'Gagal terhubung ke layanan analisa AI. Periksa koneksi dan coba lagi.';
         console.error('Chat error:', err);
         setErrorAlert(errMessage);
         setMessages((prev) =>
@@ -475,7 +437,7 @@ export default function Home() {
 
   const handleSelectAndAnalyze = useCallback(
     (ticker: string) => {
-      const clean = ticker.trim().toUpperCase();
+      const clean = sanitizeTickerInput(ticker);
       if (!clean) return;
       shouldFocusChatRef.current = true;
       const shouldReset =
@@ -485,6 +447,7 @@ export default function Home() {
         ticker: clean,
         resetContext: shouldReset,
         abortExisting: true,
+        scrollToChat: true,
       });
     },
     [handleSendMessage]
@@ -499,6 +462,7 @@ export default function Home() {
         screenerLabel: filterLabel,
         resetContext: true,
         abortExisting: true,
+        scrollToChat: true,
       });
     },
     [handleSendMessage]
@@ -509,6 +473,7 @@ export default function Home() {
       handleSendMessage(prompt, {
         mode: 'ticker',
         ticker: currentTickerRef.current,
+        scrollToChat: true,
       });
     },
     [handleSendMessage]
@@ -563,10 +528,10 @@ export default function Home() {
         isLoading={isLoadingChat}
       />
 
-      {/* Main 1-Page Bento Terminal Layout */}
-      <main className="flex-1 max-w-[1560px] w-full mx-auto p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-start">
+      {/* Main 2 + 2 Bento Terminal Layout */}
+      <main className="flex-1 max-w-[1560px] w-full mx-auto p-3 sm:p-4 flex flex-col gap-3.5">
         {/* Top View Mode Tablist */}
-        <div className="lg:col-span-12 flex items-center justify-between bg-terminal-900/60 px-2 py-1.5 rounded-xl border border-terminal-800 gap-3">
+        <div className="flex items-center justify-between bg-terminal-900/60 px-2 py-1.5 rounded-xl border border-terminal-800 gap-3">
           <div
             role="tablist"
             aria-label="Mode tampilan terminal"
@@ -605,117 +570,36 @@ export default function Home() {
           <div className="text-[11px] font-mono text-slate-400 pr-2 hidden sm:block shrink-0 tabular-nums">
             Simbol:{' '}
             <span className="text-amber-400 font-bold">
-              {currentTicker === 'IHSG' ? 'IDX:COMPOSITE' : `IDX:${currentTicker}`}
+              {normalizeComparableTicker(currentTicker) === 'IHSG'
+                ? 'IDX:COMPOSITE'
+                : `IDX:${currentTicker}`}
             </span>
           </div>
         </div>
 
-        {/* Main Workspace Panel (Side-by-side Split on xl+, Single Focus on other tabs) */}
-        {viewMode === 'split' ? (
-          <div
-            role="tabpanel"
-            aria-labelledby="view-tab-split"
-            className="lg:col-span-8 xl:col-span-9 min-w-0 grid grid-cols-1 xl:grid-cols-9 gap-3.5 items-stretch"
-          >
-            <div className="xl:col-span-5 min-w-0 terminal-pane h-[430px] xl:h-[calc(100dvh-188px)] xl:min-h-[470px] xl:max-h-[780px]">
-              <ElliottWaveChart
-                stockData={stockData}
-                currentTicker={currentTicker}
-                onSendToChat={handleSingleTickerPrompt}
-                height="auto"
-              />
-            </div>
-            <div
-              ref={chatRegionRef}
-              tabIndex={-1}
-              className="xl:col-span-4 min-w-0 terminal-pane outline-none"
-            >
-              <ChatInterface
-                messages={messages}
-                isLoading={isLoadingChat}
-                isAwaitingFirstToken={isAwaitingFirstToken}
-                onSendMessage={(msg) => handleSendMessage(msg)}
-                onClearChat={handleClearChat}
-                onAbortChat={() => abortActiveChat(true)}
-                onSelectAndAnalyze={handleSelectAndAnalyze}
-                currentTicker={currentTicker}
-                chatContext={chatContext}
-                className="h-[500px] xl:h-[calc(100dvh-188px)] xl:min-h-[470px] xl:max-h-[780px]"
-              />
-            </div>
-          </div>
-        ) : (
-          <section
-            role="tabpanel"
-            aria-labelledby={`view-tab-${viewMode}`}
-            className="lg:col-span-8 xl:col-span-9 min-w-0 terminal-pane"
-          >
-            {viewMode === 'chat' && (
-              <div ref={chatRegionRef} tabIndex={-1} className="outline-none">
-                <ChatInterface
-                  messages={messages}
-                  isLoading={isLoadingChat}
-                  isAwaitingFirstToken={isAwaitingFirstToken}
-                  onSendMessage={(msg) => handleSendMessage(msg)}
-                  onClearChat={handleClearChat}
-                  onAbortChat={() => abortActiveChat(true)}
-                  onSelectAndAnalyze={handleSelectAndAnalyze}
-                  currentTicker={currentTicker}
-                  chatContext={chatContext}
-                  className="h-[calc(100dvh-188px)] min-h-[480px] max-h-[820px]"
-                />
-              </div>
-            )}
-
-            {viewMode === 'wave' && (
-              <div className="h-[540px] xl:h-[calc(100dvh-188px)] min-h-[480px] max-h-[820px]">
-                <ElliottWaveChart
-                  stockData={stockData}
-                  currentTicker={currentTicker}
-                  onSendToChat={handleSingleTickerPrompt}
-                  height="auto"
-                />
-              </div>
-            )}
-
-            {viewMode === 'chart' && (
-              <div className="h-[calc(100dvh-188px)] min-h-[500px]">
-                <TradingViewWidget ticker={currentTicker} height="100%" />
-              </div>
-            )}
-          </section>
-        )}
-
-        {/* Right Column: Live Technicals & Bandarmology Snapshot */}
-        <aside className="lg:col-span-4 xl:col-span-3 min-w-0 terminal-pane space-y-3.5">
-          <TradingPlanCard
-            stockData={stockData}
-            isLoadingData={isLoadingData}
-            onAnalyze={handleSingleTickerPrompt}
-            onViewWaveChart={() => setViewMode('wave')}
-            isSplitView={viewMode === 'split'}
-          />
-
-          <BandarmologyWidget
-            currentTicker={currentTicker}
-            onOpenBroksumModal={() => setIsBroksumModalOpen(true)}
-            onAnalyzeWithAi={handleSingleTickerPrompt}
-          />
-
-          {viewMode === 'chart' && (
-            <div className="bg-terminal-900/60 border border-terminal-800 rounded-xl p-4 text-xs text-slate-400 space-y-2">
-              <h4 className="font-semibold text-slate-200 text-xs font-mono">
-                Fitur Interaktif TradingView:
-              </h4>
-              <ul className="list-disc pl-4 space-y-1 text-[11px] text-slate-400">
-                <li>Pilih timeframe lilin (1D, 1W, 1M, 15m).</li>
-                <li>Tersedia indikator bawaan (RSI, MACD, Moving Averages, Volume).</li>
-                <li>Alat gambar tren (Trendline, Fibonacci Retracement, Elliott Wave drawing).</li>
-                <li>Otomatis sinkron saat Anda mencari emiten baru.</li>
-              </ul>
-            </div>
-          )}
-        </aside>
+        <TerminalWorkspace
+          viewMode={viewMode}
+          currentTicker={currentTicker}
+          stockData={stockData}
+          isLoadingData={isLoadingData}
+          showBandarmology={showBandarmology}
+          messages={messages}
+          isLoadingChat={isLoadingChat}
+          isAwaitingFirstToken={isAwaitingFirstToken}
+          chatContext={chatContext}
+          chatDraft={chatDraft}
+          onChatDraftChange={setChatDraft}
+          chartUiState={chartUiState}
+          onChartUiStateChange={setChartUiState}
+          chatRegionRef={chatRegionRef}
+          onSendMessage={(msg) => handleSendMessage(msg)}
+          onClearChat={handleClearChat}
+          onAbortChat={() => abortActiveChat(true)}
+          onSelectAndAnalyze={handleSelectAndAnalyze}
+          onSingleTickerPrompt={handleSingleTickerPrompt}
+          onViewWaveChart={() => setViewMode('wave')}
+          onOpenBroksumModal={() => setIsBroksumModalOpen(true)}
+        />
       </main>
 
       {/* Broksum Drawer / Modal */}
@@ -731,6 +615,7 @@ export default function Home() {
             ticker: currentTickerRef.current,
             broksumOverride: savedText,
             abortExisting: true,
+            scrollToChat: true,
           });
         }}
         onSelectTicker={handleSelectTicker}

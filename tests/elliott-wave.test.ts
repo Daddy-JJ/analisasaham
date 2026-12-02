@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateElliottWaveProjections, type BarData } from '../lib/elliott-wave';
+import {
+  calculateElliottWaveProjections,
+  formatChartPriceTick,
+  computeInitialVisibleLogicalRange,
+  type BarData,
+} from '../lib/elliott-wave';
 
 test('Elliott Wave: calculates valid impulse projections on normal uptrend', () => {
   const bars: BarData[] = [];
@@ -106,4 +111,75 @@ test('Elliott Wave: fresh breakout at latest bar projects anticipated Wave 2 pul
   assert.ok(analysis.p2.isProjected, 'P2 should be marked as projected');
   assert.ok(analysis.wave1Length > 0, 'Wave 1 length must be positive');
   assert.ok(analysis.p3.price > analysis.p1.price, 'Wave 3 target must exceed Wave 1 peak');
+});
+
+test('Elliott Wave Chart: formatChartPriceTick hides non-positive prices and formats Indonesian thousands', () => {
+  assert.strictEqual(formatChartPriceTick(-40), '');
+  assert.strictEqual(formatChartPriceTick(0), '');
+  assert.strictEqual(formatChartPriceTick(0.4), '');
+  assert.strictEqual(formatChartPriceTick(0.5), '1');
+  assert.strictEqual(formatChartPriceTick(Number.NaN), '');
+  assert.strictEqual(formatChartPriceTick(Number.POSITIVE_INFINITY), '');
+  assert.strictEqual(formatChartPriceTick(86), '86');
+  assert.strictEqual(formatChartPriceTick(1234.6), '1.235');
+  assert.strictEqual(formatChartPriceTick(7250.2), '7.250');
+});
+
+test('Elliott Wave Chart: computeInitialVisibleLogicalRange frames active wave and right margin for long history', () => {
+  const barTimes = Array.from({ length: 850 }, (_, i) => `2024-01-${String((i % 28) + 1).padStart(2, '0')}`);
+  barTimes[740] = '2026-06-01';
+
+  const desktopRange = computeInitialVisibleLogicalRange({
+    totalHistoricalBars: 850,
+    projectedBarsCount: 37,
+    p0Time: '2026-06-01',
+    barTimes,
+    chartWidthPx: 930,
+  });
+
+  assert.ok(desktopRange.from >= 630 && desktopRange.from <= 724, `Expected focused from index, got ${desktopRange.from}`);
+  assert.ok(desktopRange.to > 886 + 12, `Expected right margin beyond last projected bar 886, got ${desktopRange.to}`);
+
+  const mobileRange = computeInitialVisibleLogicalRange({
+    totalHistoricalBars: 850,
+    projectedBarsCount: 37,
+    p0Time: '2026-06-01',
+    barTimes,
+    chartWidthPx: 360,
+  });
+
+  assert.ok(mobileRange.from >= desktopRange.from, 'Mobile should frame tighter or equal lookback');
+  assert.ok(mobileRange.to > 886 + 12, 'Mobile should keep right label margin');
+
+  // Short history (< 85 bars)
+  const shortTimes = Array.from({ length: 40 }, (_, i) => `2026-10-${String((i % 28) + 1).padStart(2, '0')}`);
+  const shortRange = computeInitialVisibleLogicalRange({
+    totalHistoricalBars: 40,
+    projectedBarsCount: 37,
+    p0Time: shortTimes[5],
+    barTimes: shortTimes,
+    chartWidthPx: 900,
+  });
+  assert.strictEqual(shortRange.from, 0);
+  assert.ok(shortRange.to > 76);
+
+  // Missing p0Time, very recent p0Time, and zero width fallback
+  const recentRange = computeInitialVisibleLogicalRange({
+    totalHistoricalBars: 850,
+    projectedBarsCount: 37,
+    p0Time: barTimes[845],
+    barTimes,
+    chartWidthPx: 0,
+  });
+  assert.ok(recentRange.from >= 630 && recentRange.from <= 845);
+  assert.ok(recentRange.to > 886);
+
+  const missingP0Range = computeInitialVisibleLogicalRange({
+    totalHistoricalBars: 850,
+    projectedBarsCount: 37,
+    p0Time: '1999-01-01',
+    barTimes,
+    chartWidthPx: 930,
+  });
+  assert.strictEqual(missingP0Range.from, 850 - 155);
 });

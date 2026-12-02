@@ -73,6 +73,69 @@ export interface ElliottWaveAnalysis {
 }
 
 /**
+ * Formats positive IDX prices for chart axis ticks and hides non-positive values (<= 0).
+ */
+export function formatChartPriceTick(price: number): string {
+  if (!Number.isFinite(price)) return '';
+  const rounded = Math.round(price);
+  if (rounded <= 0) return '';
+  return formatDotNumber(rounded);
+}
+
+export interface VisibleRangeParams {
+  totalHistoricalBars: number;
+  projectedBarsCount: number;
+  p0Time?: string;
+  barTimes: string[];
+  chartWidthPx: number;
+}
+
+/**
+ * Computes the initial logical time-scale range so the chart frames the active
+ * Elliott Wave (0->5) cycle cleanly with enough right-side padding for projection labels,
+ * while keeping full historical bars accessible by panning left.
+ */
+export function computeInitialVisibleLogicalRange(
+  params: VisibleRangeParams
+): { from: number; to: number } {
+  const { totalHistoricalBars, projectedBarsCount, p0Time, barTimes, chartWidthPx } = params;
+  const lastHistIdx = Math.max(0, totalHistoricalBars - 1);
+  const lastTotalIdx = lastHistIdx + Math.max(0, projectedBarsCount);
+
+  const isCompact = chartWidthPx > 0 && chartWidthPx < 500;
+  const minLookback = isCompact ? 85 : 155;
+  const leftPadding = isCompact ? 14 : 28;
+
+  let p0Idx = Math.max(0, totalHistoricalBars - minLookback);
+  if (p0Time && barTimes.length > 0) {
+    const foundIdx = barTimes.indexOf(p0Time);
+    if (foundIdx !== -1) {
+      p0Idx = Math.max(0, foundIdx - leftPadding);
+    }
+  }
+
+  const maxLookbackFrom = Math.max(0, totalHistoricalBars - (isCompact ? 130 : 220));
+  const from = Math.max(
+    maxLookbackFrom,
+    Math.min(p0Idx, Math.max(0, totalHistoricalBars - minLookback))
+  );
+
+  const plotWidth = Math.max(200, chartWidthPx - 78);
+  const focusBars = Math.max(30, lastTotalIdx - from + 1);
+  const approxBarPx = plotWidth / focusBars;
+  const rightPaddingPx = isCompact ? 88 : 112;
+  const rightMarginBars = Math.min(
+    45,
+    Math.max(12, Math.ceil(rightPaddingPx / Math.max(approxBarPx, 0.8)))
+  );
+
+  return {
+    from,
+    to: lastTotalIdx + rightMarginBars,
+  };
+}
+
+/**
  * Add trading days (skipping Sat & Sun) to a date string YYYY-MM-DD
  */
 export function addTradingDays(dateStr: string, days: number): string {

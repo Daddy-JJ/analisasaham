@@ -75,10 +75,17 @@ export function formatChatContextLabel(ctx: ChatSessionContext): string {
 export function normalizeComparableTicker(ticker: string | null | undefined): string {
   const clean = (ticker || '').trim().toUpperCase();
   if (!clean) return '';
-  if (clean === '^JKSE' || clean === 'IHSG' || clean === 'COMPOSITE') {
+  if (clean === '^JKSE' || clean === 'JKSE' || clean === 'IHSG' || clean === 'COMPOSITE') {
     return 'IHSG';
   }
   return clean.replace(/\.JK$/i, '').replace(/^\^/, '');
+}
+
+/**
+ * Returns true when single-stock Bandarmology & Broker Summary telemetry should be shown.
+ */
+export function shouldShowBandarmologyForTicker(ticker: string | null | undefined): boolean {
+  return normalizeComparableTicker(ticker) !== 'IHSG';
 }
 
 /**

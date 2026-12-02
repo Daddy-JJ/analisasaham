@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, memo } from 'react';
+import { sanitizeTickerInput } from '@/lib/security';
 
 interface TradingViewWidgetProps {
   ticker: string;
@@ -10,10 +11,10 @@ interface TradingViewWidgetProps {
 function TradingViewWidgetComponent({ ticker, height = '100%' }: TradingViewWidgetProps) {
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Map ticker to TradingView IDX symbol
+  // Map ticker to sanitized TradingView IDX symbol
   const getTradingViewSymbol = (t: string) => {
-    const clean = t.trim().toUpperCase().replace('.JK', '');
-    if (clean === 'IHSG' || clean === '^JKSE' || clean === 'COMPOSITE') {
+    const clean = sanitizeTickerInput(t).replace(/\.JK$/i, '').replace(/[^A-Z0-9]/g, '');
+    if (!clean || clean === 'IHSG' || clean === 'JKSE' || clean === 'COMPOSITE') {
       return 'IDX:COMPOSITE';
     }
     return `IDX:${clean}`;
@@ -25,8 +26,7 @@ function TradingViewWidgetComponent({ ticker, height = '100%' }: TradingViewWidg
     const container = containerRef.current;
     if (!container) return;
 
-    // Clear previous widget
-    container.innerHTML = '';
+    container.replaceChildren();
 
     const widgetContainer = document.createElement('div');
     widgetContainer.className = 'tradingview-widget-container__widget';
@@ -38,13 +38,13 @@ function TradingViewWidgetComponent({ ticker, height = '100%' }: TradingViewWidg
     script.src = 'https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js';
     script.type = 'text/javascript';
     script.async = true;
-    script.innerHTML = JSON.stringify({
+    script.textContent = JSON.stringify({
       autosize: true,
-      symbol: symbol,
+      symbol,
       interval: 'D',
       timezone: 'Asia/Jakarta',
       theme: 'dark',
-      style: '1', // Candlestick
+      style: '1',
       locale: 'id',
       enable_publishing: false,
       allow_symbol_change: true,
@@ -61,9 +61,7 @@ function TradingViewWidgetComponent({ ticker, height = '100%' }: TradingViewWidg
     container.appendChild(script);
 
     return () => {
-      if (container) {
-        container.innerHTML = '';
-      }
+      container.replaceChildren();
     };
   }, [symbol]);
 
@@ -71,7 +69,7 @@ function TradingViewWidgetComponent({ ticker, height = '100%' }: TradingViewWidg
     <div
       className="tradingview-widget-container w-full rounded-xl overflow-hidden border border-terminal-800 bg-terminal-950 shadow-xl"
       ref={containerRef}
-      style={{ height: height }}
+      style={{ height }}
     >
       <div className="tradingview-widget-container__widget" style={{ height: '100%', width: '100%' }}></div>
     </div>

@@ -4,6 +4,7 @@ import {
   sanitizeChatHistory,
   detectTicker,
   resolveChatTarget,
+  shouldShowBandarmologyForTicker,
 } from '../lib/chat-context';
 
 test('Chat Safety: sanitizes empty parts, strips leading model turns, and merges consecutive roles immutably', () => {
@@ -81,4 +82,14 @@ test('Chat Safety: resolveChatTarget isolates screener/general modes from stale 
   assert.strictEqual(tickerTarget.effectiveBroksumText, 'Emiten: SRTG\nAK 100K 5.0B 500');
   assert.strictEqual(tickerTarget.shouldFetchMarketData, true);
   assert.strictEqual(tickerTarget.shouldIsolateHistory, false);
+});
+
+test('Layout Visibility: shouldShowBandarmologyForTicker hides index aliases and allows stock tickers', () => {
+  assert.strictEqual(shouldShowBandarmologyForTicker('IHSG'), false);
+  assert.strictEqual(shouldShowBandarmologyForTicker('JKSE'), false);
+  assert.strictEqual(shouldShowBandarmologyForTicker('^JKSE'), false);
+  assert.strictEqual(shouldShowBandarmologyForTicker('composite'), false);
+  assert.strictEqual(shouldShowBandarmologyForTicker('SRSN'), true);
+  assert.strictEqual(shouldShowBandarmologyForTicker('bbca.jk'), true);
+  assert.strictEqual(shouldShowBandarmologyForTicker(''), true);
 });

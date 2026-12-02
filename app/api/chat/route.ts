@@ -16,33 +16,22 @@ import type { StockQuoteData } from '@/lib/yahoo-finance';
 import { fetchPrimaryStockData, fetchBandarmologyFactors } from '@/lib/maxlong-client';
 import { fetchIdxTickerData, formatIdxBroksumToText, type IdxBandarmologyData } from '@/lib/idx-terminal';
 import { parseBroksumText } from '@/lib/broksum-parser';
+import { enforceApiRateLimit } from '@/lib/api-rate-limit';
+import {
+  NO_STORE_HEADERS,
+  MAX_CHAT_PROMPT_CHARS,
+  MAX_CHAT_BROKSUM_CHARS,
+  MAX_CHAT_HISTORY_TURNS,
+  MAX_CHAT_HISTORY_TURN_CHARS,
+  isValidIdxTickerInput,
+  combineAbortSignals,
+  toSafePublicErrorMessage,
+} from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 
-const NO_STORE_HEADERS = {
-  'Cache-Control': 'no-store, no-cache, must-revalidate',
-};
-
 function sanitizePublicErrorMessage(err: unknown): string {
-  const raw = err instanceof Error ? err.message : String(err || '');
-  const lower = raw.toLowerCase();
-
-  if (lower.includes('gemini_api_key')) {
-    return 'GEMINI_API_KEY belum dikonfigurasi di Environment Variables (.env.local / Vercel).';
-  }
-  if (lower.includes('api key not valid') || lower.includes('permission_denied') || lower.includes('401') || lower.includes('403')) {
-    return 'Autentikasi Gemini API gagal. Periksa kembali GEMINI_API_KEY Anda.';
-  }
-  if (lower.includes('429') || lower.includes('quota') || lower.includes('resource_exhausted')) {
-    return 'Kuota atau batas kecepatan Gemini API sedang penuh. Silakan coba beberapa saat lagi.';
-  }
-  if (lower.includes('abort')) {
-    return 'Permintaan dibatalkan.';
-  }
-  if (raw.trim().length > 0 && raw.length <= 240 && !/AIza[0-9A-Za-z_-]{10,}/.test(raw)) {
-    return raw;
-  }
-  return 'Terjadi kesalahan saat memproses permintaan Gemini.';
+  return toSafePublicErrorMessage(err, 'Terjadi kesalahan saat memproses permintaan Gemini.');
 }
 
 async function fetchTickerContextData(
@@ -97,6 +86,9 @@ async function fetchTickerContextData(
 }
 
 export async function POST(request: NextRequest) {
+  const limited = enforceApiRateLimit(request, 'chat', 20, 60_000);
+  if (limited) return limited;
+
   try {
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== 'object') {
@@ -128,12 +120,37 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const trimmedPrompt = prompt.trim();
+    if (trimmedPrompt.length > MAX_CHAT_PROMPT_CHARS) {
+      return NextResponse.json(
+        { ok: false, message: `Prompt terlalu panjang (maksimal ${MAX_CHAT_PROMPT_CHARS} karakter).` },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    if (typeof inputTicker === 'string' && inputTicker.trim().length > 0 && !isValidIdxTickerInput(inputTicker)) {
+      return NextResponse.json(
+        { ok: false, message: 'Format kode saham tidak valid.' },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    const boundedBroksum =
+      typeof broksumText === 'string' ? broksumText.slice(0, MAX_CHAT_BROKSUM_CHARS) : '';
+
     const target = resolveChatTarget({
       mode: rawMode,
       ticker: inputTicker,
-      prompt: prompt.trim(),
-      broksumText,
+      prompt: trimmedPrompt,
+      broksumText: boundedBroksum,
     });
+
+    if (target.resolvedTicker && !isValidIdxTickerInput(target.resolvedTicker)) {
+      return NextResponse.json(
+        { ok: false, message: 'Format kode saham tidak valid.' },
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
 
     let stockData: StockQuoteData | null = null;
     let maxlongData: unknown = null;
@@ -153,7 +170,7 @@ export async function POST(request: NextRequest) {
     }
 
     const enrichedPrompt = buildContextPrompt(
-      prompt.trim(),
+      trimmedPrompt,
       stockData,
       effectiveBroksumText,
       maxlongData,
@@ -161,13 +178,21 @@ export async function POST(request: NextRequest) {
       target.mode
     );
 
-    let validHistory = target.shouldIsolateHistory ? [] : sanitizeChatHistory(history);
+    const boundedHistory = Array.isArray(history)
+      ? history.slice(-MAX_CHAT_HISTORY_TURNS).map((item) => ({
+          role: item?.role,
+          content: typeof item?.content === 'string' ? item.content.slice(0, MAX_CHAT_HISTORY_TURN_CHARS) : '',
+        }))
+      : [];
+
+    let validHistory = target.shouldIsolateHistory ? [] : sanitizeChatHistory(boundedHistory);
     if (validHistory.length > 0 && validHistory[validHistory.length - 1].role === 'user') {
       validHistory = validHistory.slice(0, -1);
     }
 
     const ai = getGeminiClient();
-    const chatConfig = buildGeminiChatConfig(target.mode, request.signal);
+    const geminiAbortSignal = combineAbortSignals(request.signal, 85_000);
+    const chatConfig = buildGeminiChatConfig(target.mode, geminiAbortSignal);
     const candidateModels = getCandidateGeminiModels();
 
     let iterator: AsyncIterator<GenerateContentResponse> | null = null;

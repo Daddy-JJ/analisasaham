@@ -19,6 +19,7 @@ function getUrlString(url: any): string {
 
 test('Maxlong Ticker Normalization: correctly maps indices and clean tickers', () => {
   assert.equal(normalizeTickerForMaxlong('^JKSE'), 'IHSG');
+  assert.equal(normalizeTickerForMaxlong('JKSE'), 'IHSG');
   assert.equal(normalizeTickerForMaxlong('IHSG'), 'IHSG');
   assert.equal(normalizeTickerForMaxlong('COMPOSITE'), 'IHSG');
   assert.equal(normalizeTickerForMaxlong('BBCA.JK'), 'BBCA');

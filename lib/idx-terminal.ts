@@ -5,6 +5,7 @@
 
 import { KOMPAS_100_UNIVERSE } from './kompas100';
 import { normalizeScreenerRecord, type ScreenerItem, type ScreenerResult } from './screener-engine';
+import { isValidIdxTickerInput, isSafeTickerPathSegment } from './security';
 
 export interface IdxBrokerRecord {
   code: string;
@@ -77,12 +78,18 @@ export function formatIdrCompact(val: number): string {
  * from public IDX Terminal without requiring auth token.
  */
 export async function fetchIdxTickerData(tickerInput: string): Promise<IdxBandarmologyData | null> {
+  if (!isValidIdxTickerInput(tickerInput)) {
+    return null;
+  }
   const cleanTicker = tickerInput.trim().toUpperCase().replace(/\.JK$/, '').replace(/^\^/, '');
-  if (!cleanTicker || cleanTicker === 'JKSE' || cleanTicker === 'IHSG') {
+  if (!cleanTicker || cleanTicker === 'JKSE' || cleanTicker === 'IHSG' || cleanTicker === 'COMPOSITE') {
+    return null;
+  }
+  if (!isSafeTickerPathSegment(cleanTicker)) {
     return null;
   }
 
-  const url = `${IDX_TERMINAL_BASE}/api/ticker/${cleanTicker}`;
+  const url = `${IDX_TERMINAL_BASE}/api/ticker/${encodeURIComponent(cleanTicker)}`;
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 6000);
 
@@ -95,8 +102,6 @@ export async function fetchIdxTickerData(tickerInput: string): Promise<IdxBandar
       },
       next: { revalidate: 300 }, // Cache 5 minutes in Next.js
     });
-
-    clearTimeout(timeoutId);
 
     if (!res.ok) {
       return null;
@@ -175,9 +180,10 @@ export async function fetchIdxTickerData(tickerInput: string): Promise<IdxBandar
       multiday,
     };
   } catch (err: any) {
-    clearTimeout(timeoutId);
     console.warn(`[IDX-Terminal] Gagal fetch data ticker ${cleanTicker}:`, err.message);
     return null;
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 
@@ -247,10 +253,10 @@ export function formatIdxBroksumToText(data: IdxBandarmologyData): string {
  * Covers full 962 IDX stocks with official signals (G ACC, SMART SNIPER, BETA BREAKOUT, etc.)
  */
 export async function fetchLiveMaxlongScreener(): Promise<ScreenerResult | null> {
-  try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 7000);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 7000);
 
+  try {
     const res = await fetch(`${IDX_TERMINAL_BASE}/api/screener?limit=1000`, {
       signal: controller.signal,
       headers: {
@@ -259,8 +265,6 @@ export async function fetchLiveMaxlongScreener(): Promise<ScreenerResult | null>
       },
       next: { revalidate: 180 },
     });
-
-    clearTimeout(timeout);
 
     if (!res.ok) {
       console.warn(`[Maxlong Screener] Status ${res.status}`);
@@ -300,6 +304,8 @@ export async function fetchLiveMaxlongScreener(): Promise<ScreenerResult | null>
   } catch (err: any) {
     console.warn('[Maxlong Screener] Error fetching live screener:', err.message);
     return null;
+  } finally {
+    clearTimeout(timeout);
   }
 }
 

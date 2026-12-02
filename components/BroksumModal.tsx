@@ -223,8 +223,13 @@ export default function BroksumModal({
 
   // Image processor for file uploads or clipboard pastes with dedicated mode
   const processImageFile = async (file: File, target: 'broksum' | 'orderbook') => {
-    if (!file.type.startsWith('image/')) {
-      setOcrError('File yang dipilih harus berupa gambar (PNG, JPG, JPEG, WebP).');
+    const allowedTypes = ['image/png', 'image/jpeg', 'image/webp'];
+    if (!allowedTypes.includes(file.type)) {
+      setOcrError('Format gambar harus PNG, JPG/JPEG, atau WebP.');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setOcrError('Ukuran file screenshot terlalu besar (maksimal 5MB).');
       return;
     }
     setOcrError(null);
@@ -559,7 +564,7 @@ export default function BroksumModal({
                   const file = e.target.files?.[0];
                   if (file) processImageFile(file, 'broksum');
                 }}
-                accept="image/*"
+                accept="image/png,image/jpeg,image/webp"
                 className="hidden"
               />
 
@@ -701,7 +706,7 @@ export default function BroksumModal({
                   const file = e.target.files?.[0];
                   if (file) processImageFile(file, 'orderbook');
                 }}
-                accept="image/*"
+                accept="image/png,image/jpeg,image/webp"
                 className="hidden"
               />
 

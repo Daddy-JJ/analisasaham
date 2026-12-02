@@ -33,6 +33,7 @@ interface TerminalWorkspaceProps {
   onSingleTickerPrompt: (prompt: string) => void;
   onViewWaveChart: () => void;
   onOpenBroksumModal: () => void;
+  onRefreshMarketData?: () => void;
 }
 
 export default function TerminalWorkspace({
@@ -57,6 +58,7 @@ export default function TerminalWorkspace({
   onSingleTickerPrompt,
   onViewWaveChart,
   onOpenBroksumModal,
+  onRefreshMarketData,
 }: TerminalWorkspaceProps) {
   const renderWaveChart = () => (
     <ElliottWaveChart
@@ -92,6 +94,7 @@ export default function TerminalWorkspace({
       isLoadingData={isLoadingData}
       onAnalyze={onSingleTickerPrompt}
       onViewWaveChart={onViewWaveChart}
+      onRefresh={onRefreshMarketData}
       isSplitView={viewMode === 'split'}
       className="h-full"
     />

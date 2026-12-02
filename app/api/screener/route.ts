@@ -1,21 +1,32 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { fetchPrimaryScreener } from '@/lib/maxlong-client';
-import { enforceApiRateLimit } from '@/lib/api-rate-limit';
+import { enforceTieredApiRateLimit } from '@/lib/api-rate-limit';
+import { parseCacheBypassQuery } from '@/lib/market-freshness';
 import { NO_STORE_HEADERS, toSafePublicErrorMessage } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
-  const force = searchParams.get('force') === 'true';
+  const parsedQuery = parseCacheBypassQuery(searchParams, ['force', 'refresh'], ['force', 'refresh']);
+  const force = parsedQuery.ok && parsedQuery.bypass;
 
-  const limited = enforceApiRateLimit(
-    request,
-    force ? 'screener-force' : 'screener',
-    force ? 10 : 30,
-    60_000
-  );
+  const limited = enforceTieredApiRateLimit(request, {
+    totalScope: 'screener',
+    totalLimit: 30,
+    bypassScope: 'screener-force',
+    bypassLimit: 10,
+    windowMs: 60_000,
+    isBypass: force,
+  });
   if (limited) return limited;
+
+  if (!parsedQuery.ok) {
+    return NextResponse.json(
+      { ok: false, message: parsedQuery.error },
+      { status: 400, headers: NO_STORE_HEADERS }
+    );
+  }
 
   try {
     const { result, source } = await fetchPrimaryScreener(force);
@@ -30,7 +41,7 @@ export async function GET(request: NextRequest) {
         headers: force
           ? NO_STORE_HEADERS
           : {
-              'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=600',
+              'Cache-Control': 'public, max-age=0, s-maxage=180, must-revalidate',
             },
       }
     );

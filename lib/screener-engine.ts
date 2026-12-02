@@ -195,7 +195,7 @@ async function fetchTickerBars(ticker: string, userAgent: string) {
       'Accept': 'application/json',
       'Accept-Language': 'id-ID,id;q=0.9,en-US;q=0.8',
     },
-    next: { revalidate: 3600 },
+    cache: 'no-store',
   });
 
   if (!res.ok) return null;

@@ -14,9 +14,29 @@ import {
 import { IdxBandarmologyData, formatIdrCompact } from '@/lib/idx-terminal';
 import { formatDotNumber } from '@/lib/broksum-parser';
 import { normalizeComparableTicker, shouldShowBandarmologyForTicker } from '@/lib/chat-context';
+import { checkMarketDataStaleness, formatLotFromShares } from '@/lib/market-freshness';
 
 const BROKSUM_CACHE_TTL_MS = 180_000;
 const broksumCache = new Map<string, { data: IdxBandarmologyData; cachedAt: number }>();
+
+async function requestLiveBroksum(
+  ticker: string,
+  forceRefresh: boolean,
+  signal: AbortSignal
+): Promise<IdxBandarmologyData> {
+  const endpoint = forceRefresh
+    ? `/api/broksum/live?ticker=${encodeURIComponent(ticker)}&refresh=true`
+    : `/api/broksum/live?ticker=${encodeURIComponent(ticker)}`;
+  const res = await fetch(
+    endpoint,
+    forceRefresh ? { signal, cache: 'no-store' } : { signal }
+  );
+  const json = await res.json().catch(() => null);
+  if (!res.ok || !json?.ok || !json?.data) {
+    throw new Error(json?.message || 'Data tidak tersedia');
+  }
+  return json.data;
+}
 
 interface BandarmologyWidgetProps {
   currentTicker: string;
@@ -34,12 +54,16 @@ function BandarmologyWidgetComponent({
   const [data, setData] = useState<IdxBandarmologyData | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const dataRef = useRef<IdxBandarmologyData | null>(null);
+  dataRef.current = data;
 
   const cleanTicker = normalizeComparableTicker(currentTicker);
 
   const loadLiveBroksum = useCallback(async (ticker: string, forceRefresh = false) => {
     abortRef.current?.abort();
+    setRefreshError(null);
 
     if (!ticker || !shouldShowBandarmologyForTicker(ticker)) {
       abortRef.current = null;
@@ -64,30 +88,31 @@ function BandarmologyWidgetComponent({
     const controller = new AbortController();
     abortRef.current = controller;
 
-    setData(null);
+    if (!forceRefresh) {
+      setData(null);
+    }
     setIsLoading(true);
     setError(null);
 
     try {
-      const res = await fetch(`/api/broksum/live?ticker=${encodeURIComponent(ticker)}`, {
-        signal: controller.signal,
-      });
-      const json = await res.json();
+      const payload = await requestLiveBroksum(ticker, forceRefresh, controller.signal);
       if (controller.signal.aborted) return;
-      if (!res.ok || !json.ok) {
-        throw new Error(json.message || 'Data tidak tersedia');
-      }
       broksumCache.delete(ticker);
       if (broksumCache.size >= 24) {
         const oldestKey = broksumCache.keys().next().value;
         if (oldestKey) broksumCache.delete(oldestKey);
       }
-      broksumCache.set(ticker, { data: json.data, cachedAt: Date.now() });
-      setData(json.data);
+      broksumCache.set(ticker, { data: payload, cachedAt: Date.now() });
+      setData(payload);
     } catch (err: any) {
       if (err?.name === 'AbortError' || controller.signal.aborted) return;
-      setError(err.message || 'Gagal memuat data live bandarmologi.');
-      setData(null);
+      const msg = err?.message || 'Gagal memuat data live bandarmologi.';
+      if (forceRefresh && dataRef.current) {
+        setRefreshError(msg);
+      } else {
+        setError(msg);
+        setData(null);
+      }
     } finally {
       if (!controller.signal.aborted) {
         setIsLoading(false);
@@ -106,7 +131,7 @@ function BandarmologyWidgetComponent({
     return null;
   }
 
-  if (isLoading) {
+  if (isLoading && !data) {
     return (
       <div className={`h-full flex flex-col justify-between bg-terminal-900 border border-terminal-800 rounded-xl p-4 motion-safe:animate-pulse space-y-3 ${className}`}>
         <div className="space-y-3">
@@ -138,9 +163,14 @@ function BandarmologyWidgetComponent({
             <button
               type="button"
               onClick={() => loadLiveBroksum(cleanTicker, true)}
-              className="text-[11px] text-cyan-400 hover:text-cyan-300 flex items-center gap-1"
+              disabled={isLoading}
+              className="min-h-[32px] px-2 text-[11px] text-cyan-400 hover:text-cyan-300 flex items-center gap-1 shrink-0 disabled:opacity-50"
             >
-              <RefreshCw className="w-3 h-3" /> Coba Muat
+              <RefreshCw
+                className={`w-3 h-3 ${isLoading ? 'motion-safe:animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              <span>Coba Muat</span>
             </button>
           </div>
           <p className="mt-3 text-xs text-slate-400 leading-relaxed">
@@ -163,6 +193,7 @@ function BandarmologyWidgetComponent({
   const isDistribution = data.bandarSide === 'DISTRIBUTION';
   const isForeignNetBuy = data.netForeignValue > 0;
   const isForeignNetSell = data.netForeignValue < 0;
+  const broksumStaleness = checkMarketDataStaleness(data.date, new Date(), 1);
 
   const volRatio = data.volume.ratio || 1;
   let volBadgeColor = 'text-cyan-400 bg-cyan-950/70 border-cyan-800/80';
@@ -185,23 +216,32 @@ function BandarmologyWidgetComponent({
     >
       <div className="space-y-3.5">
         {/* Header Bar */}
-        <div className="flex items-center justify-between pb-2.5 border-b border-terminal-800/80">
-          <div className="flex items-center gap-2">
-            <div className="p-1.5 rounded-md bg-amber-950/60 border border-amber-800/60 text-amber-400">
+        <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-terminal-800/80">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="p-1.5 rounded-md bg-amber-950/60 border border-amber-800/60 text-amber-400 shrink-0">
               <Layers className="w-4 h-4" aria-hidden="true" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="font-bold text-xs font-mono text-slate-100 uppercase tracking-wide">
                   Bandarmologi & Volume
                 </h3>
-                <span className="text-[10px] px-1.5 py-0.2 rounded bg-emerald-950 text-emerald-400 border border-emerald-800/70 font-mono flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 motion-safe:animate-pulse" aria-hidden="true"></span>
-                  EOD Live
-                </span>
+                {broksumStaleness.isStale ? (
+                  <span
+                    className="text-[10px] px-1.5 py-0.5 rounded whitespace-nowrap bg-amber-950/80 text-amber-300 border border-amber-700/70 font-mono"
+                    title={`Data Bandarmologi EOD terakhir ${data.date} tertunda ${broksumStaleness.tradingDaysBehind} hari bursa`}
+                  >
+                    EOD Tertunda H-{broksumStaleness.tradingDaysBehind}
+                  </span>
+                ) : (
+                  <span className="text-[10px] px-1.5 py-0.5 rounded whitespace-nowrap bg-emerald-950 text-emerald-400 border border-emerald-800/70 font-mono flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 motion-safe:animate-pulse" aria-hidden="true"></span>
+                    EOD Live
+                  </span>
+                )}
               </div>
               <p className="text-[10px] text-slate-400 mt-0.5 tabular-nums">
-                Data: <span className="font-mono text-slate-300">{data.date}</span> • Sumber: IDX EOD Terminal
+                Data: <span className={`font-mono ${broksumStaleness.isStale ? 'text-amber-300 font-medium' : 'text-slate-300'}`}>{data.date}</span> • Sumber: IDX EOD Terminal
               </p>
             </div>
           </div>
@@ -209,13 +249,26 @@ function BandarmologyWidgetComponent({
           <button
             type="button"
             onClick={() => loadLiveBroksum(cleanTicker, true)}
+            disabled={isLoading}
             aria-label="Perbarui Data Bandarmologi"
-            className="min-h-[32px] min-w-[32px] flex items-center justify-center text-slate-400 hover:text-slate-200 hover:bg-terminal-800 rounded-lg transition-colors duration-150"
+            className="min-h-[32px] min-w-[32px] shrink-0 flex items-center justify-center text-slate-400 hover:text-slate-200 hover:bg-terminal-800 rounded-lg transition-colors duration-150 disabled:opacity-50"
             title="Perbarui Data"
           >
-            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${isLoading ? 'motion-safe:animate-spin text-cyan-400' : ''}`}
+              aria-hidden="true"
+            />
           </button>
         </div>
+
+        {refreshError && (
+          <div
+            role="status"
+            className="text-[10px] text-amber-300 bg-amber-950/60 border border-amber-700/60 rounded-lg px-2.5 py-1.5"
+          >
+            {refreshError}
+          </div>
+        )}
 
         {/* Row 1: Key 3 Metrics Cards (Container-query responsive) */}
         <div className="bandar-metrics-grid tabular-nums">
@@ -286,12 +339,12 @@ function BandarmologyWidgetComponent({
               <span className="text-xs font-mono font-bold text-slate-100">
                 {volRatio.toFixed(2).replace('.', ',')}x
               </span>
-              <span className={`text-[9px] px-1 py-0.2 rounded border font-semibold ${volBadgeColor}`}>
+              <span className={`text-[9px] px-1 py-0.5 rounded border font-semibold ${volBadgeColor}`}>
                 {volLabel}
               </span>
             </div>
             <div className="text-[9px] text-slate-400 font-mono mt-1">
-              {formatDotNumber(Math.round(data.volume.latest / 100))} lot
+              {formatDotNumber(formatLotFromShares(data.volume.latest))} lot
             </div>
           </div>
         </div>

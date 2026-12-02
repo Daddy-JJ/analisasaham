@@ -1,15 +1,34 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { fetchPrimaryBroksum } from '@/lib/maxlong-client';
-import { enforceApiRateLimit } from '@/lib/api-rate-limit';
+import { enforceTieredApiRateLimit } from '@/lib/api-rate-limit';
+import { parseCacheBypassQuery } from '@/lib/market-freshness';
 import { isValidIdxTickerInput, NO_STORE_HEADERS, toSafePublicErrorMessage } from '@/lib/security';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
-  const limited = enforceApiRateLimit(request, 'broksum-live', 60, 60_000);
+  const searchParams = request.nextUrl.searchParams;
+  const parsedQuery = parseCacheBypassQuery(searchParams, ['ticker', 'refresh'], ['refresh']);
+  const forceRefresh = parsedQuery.ok && parsedQuery.bypass;
+
+  const limited = enforceTieredApiRateLimit(request, {
+    totalScope: 'broksum-live',
+    totalLimit: 60,
+    bypassScope: 'broksum-live-refresh',
+    bypassLimit: 15,
+    windowMs: 60_000,
+    isBypass: forceRefresh,
+  });
   if (limited) return limited;
 
-  const ticker = request.nextUrl.searchParams.get('ticker');
+  if (!parsedQuery.ok) {
+    return NextResponse.json(
+      { ok: false, message: parsedQuery.error },
+      { status: 400, headers: NO_STORE_HEADERS }
+    );
+  }
+
+  const ticker = searchParams.get('ticker');
   if (!ticker || !isValidIdxTickerInput(ticker)) {
     return NextResponse.json(
       { ok: false, message: 'Parameter kode saham tidak valid (contoh: ?ticker=BBCA).' },
@@ -29,9 +48,11 @@ export async function GET(request: NextRequest) {
         broksumText: result.broksumText,
       },
       {
-        headers: {
-          'Cache-Control': 'public, s-maxage=180, stale-while-revalidate=600',
-        },
+        headers: forceRefresh
+          ? NO_STORE_HEADERS
+          : {
+              'Cache-Control': 'public, max-age=0, s-maxage=120, must-revalidate',
+            },
       }
     );
   } catch (error: unknown) {

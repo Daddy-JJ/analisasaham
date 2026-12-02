@@ -3,13 +3,15 @@
 import React from 'react';
 import { StockQuoteData } from '@/lib/yahoo-finance';
 import { formatDotNumber } from '@/lib/broksum-parser';
-import { Activity, Target, TrendingUp, ArrowUpRight, ArrowDownRight, Compass } from 'lucide-react';
+import { checkMarketDataStaleness, formatLotFromShares } from '@/lib/market-freshness';
+import { Activity, Target, TrendingUp, ArrowUpRight, ArrowDownRight, Compass, RefreshCw } from 'lucide-react';
 
 interface TradingPlanCardProps {
   stockData: StockQuoteData | null;
   isLoadingData: boolean;
   onAnalyze: (prompt: string) => void;
   onViewWaveChart?: () => void;
+  onRefresh?: () => void;
   isSplitView?: boolean;
   className?: string;
 }
@@ -19,10 +21,11 @@ function TradingPlanCardComponent({
   isLoadingData,
   onAnalyze,
   onViewWaveChart,
+  onRefresh,
   isSplitView = false,
   className = '',
 }: TradingPlanCardProps) {
-  if (isLoadingData) {
+  if (isLoadingData && !stockData) {
     return (
       <div className={`h-full flex flex-col justify-between bg-terminal-900 border border-terminal-800 rounded-xl p-4 motion-safe:animate-pulse ${className}`}>
         <div>
@@ -81,6 +84,7 @@ function TradingPlanCardComponent({
   const aboveMA20 = stockData.ma20 ? stockData.price >= stockData.ma20 : null;
   const aboveMA50 = stockData.ma50 ? stockData.price >= stockData.ma50 : null;
   const aboveMA200 = stockData.ma200 ? stockData.price >= stockData.ma200 : null;
+  const staleness = checkMarketDataStaleness(stockData.latestDate);
 
   return (
     <section
@@ -91,42 +95,67 @@ function TradingPlanCardComponent({
         {/* Header Info */}
         <div className="flex items-start justify-between gap-2 border-b border-terminal-800/80 pb-3.5">
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-lg font-bold font-mono text-slate-100">{stockData.tickerClean}</h2>
               <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-terminal-800 text-slate-300 border border-terminal-700">
                 {stockData.symbol}
               </span>
+              {staleness.isStale && (
+                <span
+                  className="text-[10px] font-mono px-1.5 py-0.5 rounded whitespace-nowrap bg-amber-950/80 text-amber-300 border border-amber-700/70"
+                  title={`Data terakhir ${stockData.latestDate} tertunda ${staleness.tradingDaysBehind} hari bursa dari tanggal WIB hari ini`}
+                >
+                  Data Tertunda H-{staleness.tradingDaysBehind}
+                </span>
+              )}
             </div>
             <p className="text-xs text-slate-400 mt-0.5 line-clamp-1">{stockData.name}</p>
           </div>
-          <div className="text-right shrink-0 tabular-nums">
-            <div className="text-lg font-bold font-mono text-slate-100">
-              {stockData.price != null
-                ? isIHSG
-                  ? stockData.price.toFixed(2).replace('.', ',')
-                  : `Rp ${formatDotNumber(stockData.price)}`
-                : '-'}
-            </div>
-            <div
-              className={`flex items-center justify-end gap-1 text-xs font-mono font-medium mt-0.5 ${
-                isPositive ? 'text-emerald-400' : 'text-rose-400'
-              }`}
-            >
-              {isPositive ? (
-                <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
-              ) : (
-                <ArrowDownRight className="w-3.5 h-3.5" aria-hidden="true" />
-              )}
-              <span>
-                {isPositive ? '+' : ''}
-                {stockData.change != null
+          <div className="flex items-start gap-2 shrink-0">
+            <div className="text-right tabular-nums">
+              <div className="text-lg font-bold font-mono text-slate-100">
+                {stockData.price != null
                   ? isIHSG
-                    ? stockData.change.toFixed(2).replace('.', ',')
-                    : formatDotNumber(stockData.change)
-                  : '0'}
-                {' '}({stockData.changePercent != null ? (isPositive ? `+${stockData.changePercent.toFixed(2).replace('.', ',')}` : stockData.changePercent.toFixed(2).replace('.', ',')) : '0'}%)
-              </span>
+                    ? stockData.price.toFixed(2).replace('.', ',')
+                    : `Rp ${formatDotNumber(stockData.price)}`
+                  : '-'}
+              </div>
+              <div
+                className={`flex items-center justify-end gap-1 text-xs font-mono font-medium mt-0.5 ${
+                  isPositive ? 'text-emerald-400' : 'text-rose-400'
+                }`}
+              >
+                {isPositive ? (
+                  <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                ) : (
+                  <ArrowDownRight className="w-3.5 h-3.5" aria-hidden="true" />
+                )}
+                <span>
+                  {isPositive ? '+' : ''}
+                  {stockData.change != null
+                    ? isIHSG
+                      ? stockData.change.toFixed(2).replace('.', ',')
+                      : formatDotNumber(stockData.change)
+                    : '0'}
+                  {' '}({stockData.changePercent != null ? (isPositive ? `+${stockData.changePercent.toFixed(2).replace('.', ',')}` : stockData.changePercent.toFixed(2).replace('.', ',')) : '0'}%)
+                </span>
+              </div>
             </div>
+            {onRefresh && (
+              <button
+                type="button"
+                onClick={onRefresh}
+                disabled={isLoadingData}
+                aria-label={`Perbarui data harga ${stockData.tickerClean}`}
+                title="Perbarui Data Harga (Bypass Cache)"
+                className="min-h-[32px] min-w-[32px] flex items-center justify-center text-slate-400 hover:text-slate-200 hover:bg-terminal-800 rounded-lg transition-colors duration-150 disabled:opacity-50"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${isLoadingData ? 'motion-safe:animate-spin text-cyan-400' : ''}`}
+                  aria-hidden="true"
+                />
+              </button>
+            )}
           </div>
         </div>
 
@@ -149,7 +178,7 @@ function TradingPlanCardComponent({
               </div>
               <div className="bg-terminal-950/60 p-2 rounded-lg border border-terminal-800/60">
                 <span className="text-slate-400 block text-[10px]">Volume Terakhir</span>
-                <span className="text-slate-200">{stockData.volume != null ? `${formatDotNumber(stockData.volume)} lot` : '-'}</span>
+                <span className="text-slate-200">{stockData.volume != null ? `${formatDotNumber(formatLotFromShares(stockData.volume))} lot` : '-'}</span>
               </div>
               <div className="bg-terminal-950/60 p-2 rounded-lg border border-terminal-800/60">
                 <span className="text-slate-400 block text-[10px]">Vol Ratio (vs MA20)</span>
@@ -238,7 +267,9 @@ function TradingPlanCardComponent({
       </div>
 
       <div className="mt-3 pt-2 border-t border-terminal-800/60 text-[10px] text-slate-400 text-center">
-        Data realtime/EOD diperbarui: {stockData.latestDate} via {stockData.dataSource === 'maxlong-official' ? 'Maxlong Official' : 'Yahoo Finance'}
+        Data realtime/EOD diperbarui:{' '}
+        <span className={staleness.isStale ? 'text-amber-300 font-medium' : ''}>{stockData.latestDate}</span>{' '}
+        via {stockData.dataSource === 'maxlong-official' ? 'Maxlong Official' : 'Yahoo Finance'}
       </div>
     </section>
   );

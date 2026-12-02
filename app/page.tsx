@@ -106,6 +106,7 @@ export default function Home() {
   const broksumByTickerRef = useRef(broksumByTicker);
   const activeAssistantIdRef = useRef<string | null>(activeAssistantMessageId);
   const chatAbortRef = useRef<AbortController | null>(null);
+  const marketAbortRef = useRef<AbortController | null>(null);
   const chatRequestIdRef = useRef(0);
   const messageSeqRef = useRef(0);
   const chatRegionRef = useRef<HTMLDivElement>(null);
@@ -124,33 +125,73 @@ export default function Home() {
   const showBandarmology = shouldShowBandarmologyForTicker(currentTicker);
 
   // Fetch real-time market data whenever ticker changes, aborting stale requests
-  const loadMarketData = useCallback(async (ticker: string, signal?: AbortSignal) => {
-    setStockData(null);
-    setIsLoadingData(true);
-    try {
-      const res = await fetch(`/api/market-data?ticker=${encodeURIComponent(ticker)}`, { signal });
-      const json = await res.json();
-      if (signal?.aborted) return;
-      if (json.ok && json.data) {
-        setStockData(json.data);
+  const loadMarketData = useCallback(
+    async (ticker: string, signal?: AbortSignal, forceRefresh = false) => {
+      if (!forceRefresh) {
+        setStockData(null);
       } else {
-        console.warn('Failed to load market data:', json.message);
+        setErrorAlert('');
       }
-    } catch (err: any) {
-      if (err?.name === 'AbortError') return;
-      console.error('Error fetching market data:', err);
-    } finally {
-      if (!signal?.aborted) {
-        setIsLoadingData(false);
+      setIsLoadingData(true);
+      try {
+        const endpoint = forceRefresh
+          ? `/api/market-data?ticker=${encodeURIComponent(ticker)}&refresh=true`
+          : `/api/market-data?ticker=${encodeURIComponent(ticker)}`;
+        const res = await fetch(
+          endpoint,
+          forceRefresh ? { signal, cache: 'no-store' } : { signal }
+        );
+        const json = await res.json().catch(() => null);
+        if (signal?.aborted) return;
+        if (res.ok && json?.ok && json?.data) {
+          setStockData(json.data);
+          if (forceRefresh) {
+            setPoliteStatus(`Data harga ${ticker} diperbarui.`);
+          }
+        } else {
+          const message = json?.message || `Gagal memperbarui data ${ticker}.`;
+          if (forceRefresh) {
+            setErrorAlert(message);
+          } else {
+            console.warn('Failed to load market data:', message);
+          }
+        }
+      } catch (err: any) {
+        if (err?.name === 'AbortError' || signal?.aborted) return;
+        if (forceRefresh) {
+          setErrorAlert(`Gagal memperbarui data ${ticker}. Silakan coba lagi.`);
+        } else {
+          console.error('Error fetching market data:', err);
+        }
+      } finally {
+        if (!signal?.aborted) {
+          setIsLoadingData(false);
+        }
       }
-    }
-  }, []);
+    },
+    []
+  );
 
   useEffect(() => {
+    marketAbortRef.current?.abort();
     const controller = new AbortController();
-    loadMarketData(currentTicker, controller.signal);
-    return () => controller.abort();
+    marketAbortRef.current = controller;
+    loadMarketData(currentTicker, controller.signal, false);
+    return () => {
+      controller.abort();
+      if (marketAbortRef.current && marketAbortRef.current !== controller) {
+        marketAbortRef.current.abort();
+      }
+      marketAbortRef.current = null;
+    };
   }, [currentTicker, loadMarketData]);
+
+  const handleRefreshMarketData = useCallback(() => {
+    marketAbortRef.current?.abort();
+    const controller = new AbortController();
+    marketAbortRef.current = controller;
+    void loadMarketData(currentTickerRef.current, controller.signal, true);
+  }, [loadMarketData]);
 
   // Shift focus & smooth-scroll to chat after modals close and tabpanel mounts
   useEffect(() => {
@@ -599,6 +640,7 @@ export default function Home() {
           onSingleTickerPrompt={handleSingleTickerPrompt}
           onViewWaveChart={() => setViewMode('wave')}
           onOpenBroksumModal={() => setIsBroksumModalOpen(true)}
+          onRefreshMarketData={handleRefreshMarketData}
         />
       </main>
 

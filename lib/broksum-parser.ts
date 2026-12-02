@@ -106,7 +106,7 @@ export function formatDotNumber(
   maxDecimals = 0,
   stripTrailingZeros = false
 ): string {
-  if (num === null || num === undefined || isNaN(num)) return '0';
+  if (num === null || num === undefined || !Number.isFinite(num)) return '0';
   const sign = num < 0 ? '-' : '';
   const abs = Math.abs(num);
 

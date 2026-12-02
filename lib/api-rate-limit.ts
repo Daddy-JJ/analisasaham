@@ -30,3 +30,29 @@ export function enforceApiRateLimit(
     }
   );
 }
+
+/**
+ * Enforces a shared per-IP ceiling alongside a stricter bypass sub-limit so normal and ?refresh=true quotas cannot stack.
+ */
+export function enforceTieredApiRateLimit(
+  request: NextRequest,
+  opts: {
+    totalScope: string;
+    totalLimit: number;
+    bypassScope: string;
+    bypassLimit: number;
+    windowMs: number;
+    isBypass: boolean;
+  }
+): NextResponse | null {
+  if (opts.isBypass) {
+    const bypassLimited = enforceApiRateLimit(
+      request,
+      opts.bypassScope,
+      opts.bypassLimit,
+      opts.windowMs
+    );
+    if (bypassLimited) return bypassLimited;
+  }
+  return enforceApiRateLimit(request, opts.totalScope, opts.totalLimit, opts.windowMs);
+}

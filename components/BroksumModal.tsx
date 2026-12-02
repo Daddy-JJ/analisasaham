@@ -132,7 +132,7 @@ export default function BroksumModal({
   const wasOpenRef = useRef(false);
   const suppressNextTickerSyncRef = useRef(false);
 
-  const handleFetchLiveBroksum = useCallback(async (tickerToFetch?: string) => {
+  const handleFetchLiveBroksum = useCallback(async (tickerToFetch?: string, forceRefresh = false) => {
     liveAbortRef.current?.abort();
 
     const ticker = tickerToFetch || currentTicker;
@@ -151,13 +151,17 @@ export default function BroksumModal({
     setOcrError(null);
 
     try {
-      const res = await fetch(`/api/broksum/live?ticker=${encodeURIComponent(clean)}`, {
-        signal: controller.signal,
-      });
-      const json = await res.json();
+      const endpoint = forceRefresh
+        ? `/api/broksum/live?ticker=${encodeURIComponent(clean)}&refresh=true`
+        : `/api/broksum/live?ticker=${encodeURIComponent(clean)}`;
+      const res = await fetch(
+        endpoint,
+        forceRefresh ? { signal: controller.signal, cache: 'no-store' } : { signal: controller.signal }
+      );
+      const json = await res.json().catch(() => null);
       if (controller.signal.aborted) return;
-      if (!res.ok || !json.ok) {
-        throw new Error(json.message || 'Gagal mengambil data live broksum');
+      if (!res.ok || !json?.ok) {
+        throw new Error(json?.message || 'Gagal mengambil data live broksum');
       }
 
       if (json.broksumText) {
@@ -860,7 +864,7 @@ export default function BroksumModal({
             <div className="flex items-center gap-1.5 flex-wrap">
               <button
                 type="button"
-                onClick={() => handleFetchLiveBroksum()}
+                onClick={() => handleFetchLiveBroksum(undefined, true)}
                 disabled={isLoadingLiveBroksum}
                 className="px-2.5 py-1 text-[11px] rounded bg-gradient-to-r from-emerald-700 to-teal-700 hover:from-emerald-600 hover:to-teal-600 text-white font-semibold shadow-sm border border-emerald-500/50 flex items-center gap-1.5 transition-all disabled:opacity-50"
                 title={`Tarik otomatis data Broker Summary EOD resmi untuk ${currentTicker} dari IDX Terminal`}

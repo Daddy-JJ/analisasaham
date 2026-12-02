@@ -54,15 +54,16 @@ export default function ScreenerModal({
     setIsLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/screener${force ? '?force=true' : ''}`, {
-        signal: controller.signal,
-      });
-      const json = await res.json();
+      const res = await fetch(
+        `/api/screener${force ? '?force=true' : ''}`,
+        force ? { signal: controller.signal, cache: 'no-store' } : { signal: controller.signal }
+      );
+      const json = await res.json().catch(() => null);
       if (controller.signal.aborted) return;
-      if (json.ok && json.data) {
+      if (res.ok && json?.ok && json?.data) {
         setData(json.data);
       } else {
-        throw new Error(json.message || 'Gagal memuat hasil screening.');
+        throw new Error(json?.message || 'Gagal memuat hasil screening.');
       }
     } catch (err: any) {
       if (err?.name === 'AbortError' || controller.signal.aborted) return;

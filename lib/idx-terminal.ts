@@ -100,7 +100,7 @@ export async function fetchIdxTickerData(tickerInput: string): Promise<IdxBandar
         Accept: 'application/json',
         'User-Agent': 'IDX-Pro-AnalisaSaham/1.0',
       },
-      next: { revalidate: 300 }, // Cache 5 minutes in Next.js
+      cache: 'no-store',
     });
 
     if (!res.ok) {
@@ -263,7 +263,7 @@ export async function fetchLiveMaxlongScreener(): Promise<ScreenerResult | null>
         'Accept': 'application/json',
         'User-Agent': 'AntiGravity-Terminal/2.0',
       },
-      next: { revalidate: 180 },
+      cache: 'no-store',
     });
 
     if (!res.ok) {

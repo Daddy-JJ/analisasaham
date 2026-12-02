@@ -68,6 +68,7 @@ export async function fetchMaxlong<T = any>(
   try {
     const res = await fetch(url, {
       ...options,
+      cache: options.cache ?? 'no-store',
       signal: options.signal ?? AbortSignal.timeout(5000),
       headers,
     });
@@ -372,13 +373,29 @@ export async function fetchPrimaryBroksum(
   };
 }
 
+const inFlightScreener = new Map<'normal' | 'force', Promise<{ result: ScreenerResult; source: string }>>();
+
 /**
- * Primary Stock Screener:
+ * Primary Stock Screener (with in-flight singleflight coalescing to prevent upstream storms):
  * 1. Tries official Maxlong Screener API (/api/screener/max?limit=1000) with full buy grid & precomputed indicators.
  * 2. If unavailable, falls back to public IDX Terminal screener.
  * 3. If that also fails, falls back to local Kompas 100 Screener Engine.
  */
 export async function fetchPrimaryScreener(force?: boolean): Promise<{ result: ScreenerResult; source: string }> {
+  const key = force ? 'force' : 'normal';
+  const existing = inFlightScreener.get(key);
+  if (existing) {
+    return existing;
+  }
+
+  const task = runPrimaryScreenerFetch(force).finally(() => {
+    inFlightScreener.delete(key);
+  });
+  inFlightScreener.set(key, task);
+  return task;
+}
+
+async function runPrimaryScreenerFetch(force?: boolean): Promise<{ result: ScreenerResult; source: string }> {
   try {
     const res = await fetchMaxlong('/api/screener/max?limit=1000', {
       signal: AbortSignal.timeout(7000),

@@ -193,7 +193,10 @@ function BandarmologyWidgetComponent({
   const isDistribution = data.bandarSide === 'DISTRIBUTION';
   const isForeignNetBuy = data.netForeignValue > 0;
   const isForeignNetSell = data.netForeignValue < 0;
-  const broksumStaleness = checkMarketDataStaleness(data.date, new Date(), 1);
+  const broksumStaleness = checkMarketDataStaleness(data.date, new Date(), {
+    cutoffHourWib: 22,
+    maxAllowedLagDays: 0,
+  });
 
   const volRatio = data.volume.ratio || 1;
   let volBadgeColor = 'text-cyan-400 bg-cyan-950/70 border-cyan-800/80';
@@ -229,7 +232,7 @@ function BandarmologyWidgetComponent({
                 {broksumStaleness.isStale ? (
                   <span
                     className="text-[10px] px-1.5 py-0.5 rounded whitespace-nowrap bg-amber-950/80 text-amber-300 border border-amber-700/70 font-mono"
-                    title={`Data Bandarmologi EOD terakhir ${data.date} tertunda ${broksumStaleness.tradingDaysBehind} hari bursa`}
+                    title={`Data Bandarmologi EOD terakhir ${data.date} tertunda ${broksumStaleness.tradingDaysBehind} hari bursa melewati batas 22:00 WIB`}
                   >
                     EOD Tertunda H-{broksumStaleness.tradingDaysBehind}
                   </span>

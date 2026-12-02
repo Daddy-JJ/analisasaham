@@ -187,6 +187,68 @@ export async function fetchIdxTickerData(tickerInput: string): Promise<IdxBandar
   }
 }
 
+export interface IdxChartFallbackPayload {
+  tickerClean: string;
+  bars: { date: string; open: number; high: number; low: number; close: number; volume: number }[];
+  change?: number;
+  changePercent?: number;
+}
+
+/**
+ * Fallback level-3 OHLCV fetcher from public IDX Terminal `technicals.chart_data`
+ * used when both primary Maxlong EOD API and Yahoo Finance fail.
+ */
+export async function fetchIdxChartBarsFallback(
+  tickerInput: string
+): Promise<IdxChartFallbackPayload | null> {
+  if (!isValidIdxTickerInput(tickerInput)) return null;
+  const cleanTicker = tickerInput.trim().toUpperCase().replace(/\.JK$/, '').replace(/^\^/, '');
+  if (!cleanTicker || cleanTicker === 'JKSE' || cleanTicker === 'IHSG' || cleanTicker === 'COMPOSITE') {
+    return null;
+  }
+  if (!isSafeTickerPathSegment(cleanTicker)) return null;
+
+  const url = `${IDX_TERMINAL_BASE}/api/ticker/${encodeURIComponent(cleanTicker)}`;
+  try {
+    const res = await fetch(url, {
+      signal: AbortSignal.timeout(6000),
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': 'IDX-Pro-AnalisaSaham/1.0',
+      },
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    const json = await res.json();
+    const tech = json?.technicals;
+    const cd = tech?.chart_data;
+    if (!cd || !Array.isArray(cd.dates) || !Array.isArray(cd.close)) return null;
+
+    const bars: IdxChartFallbackPayload['bars'] = [];
+    for (let i = 0; i < cd.dates.length; i++) {
+      const date = String(cd.dates[i] || '').trim();
+      const close = Number(cd.close[i] ?? 0);
+      if (!date || !(close > 0)) continue;
+      const open = Number(cd.open?.[i] ?? close) || close;
+      const high = Number(cd.high?.[i] ?? close) || close;
+      const low = Number(cd.low?.[i] ?? close) || close;
+      const volume = Number(cd.volume?.[i] ?? 0) || 0;
+      bars.push({ date, open, high, low, close, volume });
+    }
+    if (bars.length < 20) return null;
+
+    return {
+      tickerClean: cleanTicker,
+      bars,
+      change: typeof tech.change === 'number' ? tech.change : undefined,
+      changePercent: typeof tech.change_pct === 'number' ? tech.change_pct : undefined,
+    };
+  } catch (err: any) {
+    console.warn(`[IDX-Terminal] Chart fallback gagal untuk ${cleanTicker}:`, err.message);
+    return null;
+  }
+}
+
 /**
  * Convert structured IdxBandarmologyData into standard text format
  * compatible with existing broksum parser and AI context prompt.

@@ -84,7 +84,10 @@ function TradingPlanCardComponent({
   const aboveMA20 = stockData.ma20 ? stockData.price >= stockData.ma20 : null;
   const aboveMA50 = stockData.ma50 ? stockData.price >= stockData.ma50 : null;
   const aboveMA200 = stockData.ma200 ? stockData.price >= stockData.ma200 : null;
-  const staleness = checkMarketDataStaleness(stockData.latestDate);
+  const staleness = checkMarketDataStaleness(stockData.latestDate, new Date(), {
+    cutoffHourWib: stockData.dataSource === 'yahoo-fallback' ? 18 : 22,
+    maxAllowedLagDays: 0,
+  });
 
   return (
     <section
@@ -269,7 +272,11 @@ function TradingPlanCardComponent({
       <div className="mt-3 pt-2 border-t border-terminal-800/60 text-[10px] text-slate-400 text-center">
         Data realtime/EOD diperbarui:{' '}
         <span className={staleness.isStale ? 'text-amber-300 font-medium' : ''}>{stockData.latestDate}</span>{' '}
-        via {stockData.dataSource === 'maxlong-official' ? 'Maxlong Official' : 'Yahoo Finance'}
+        via {stockData.dataSource === 'maxlong-official'
+          ? 'Maxlong Official'
+          : stockData.dataSource === 'idx-terminal-fallback'
+            ? 'IDX EOD Terminal'
+            : 'Yahoo Finance'}
       </div>
     </section>
   );

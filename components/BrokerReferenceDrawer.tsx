@@ -1,8 +1,10 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import { BookOpen, Search } from 'lucide-react';
 import { BROKER_GROUPS, getBrokerInfo } from '@/lib/broker-reference';
+import IconTile from './IconTile';
 
 interface BrokerReferenceDrawerProps {
   isOpen: boolean;
@@ -57,30 +59,37 @@ export default function BrokerReferenceDrawer({ isOpen }: BrokerReferenceDrawerP
   };
 
   return (
-    <div className="bg-terminal-950 border border-cyan-800/60 rounded-xl p-3 space-y-2.5 animate-fadeIn shadow-xl">
+    <div className="bg-terminal-950 border-[1.5px] border-terminal-700 rounded-xl p-3 space-y-2.5 shadow-tactile-sm">
       <div className="flex items-center justify-between gap-2 border-b border-terminal-800 pb-2 flex-wrap">
         <div className="flex items-center gap-2">
-          <div className="p-1 rounded bg-cyan-950 text-cyan-400 border border-cyan-800/60">
-            <BookOpen className="w-3.5 h-3.5" />
-          </div>
+          <IconTile icon={BookOpen} tone="mint" size="sm" />
           <div>
-            <h4 className="text-xs font-semibold text-slate-100">
-              Master Klasifikasi & Karakter Broker IDX
+            <h4 className="text-xs font-bold text-terminal-200">
+              Master Klasifikasi &amp; Karakter Broker IDX
             </h4>
-            <p className="text-[10px] text-slate-400">
+            <p className="text-[10px] text-terminal-400">
               Foreign / foreign-affiliated • Local / swasta domestik • BUMN / state-linked
             </p>
           </div>
         </div>
-        <div className="relative w-44 sm:w-56">
-          <Search className="w-3.5 h-3.5 absolute left-2 top-2 text-slate-400" />
-          <input
-            type="text"
-            value={brokerSearch}
-            onChange={(e) => setBrokerSearch(e.target.value)}
-            placeholder="Cari kode atau nama broker..."
-            className="w-full pl-7 pr-2 py-1 text-[11px] bg-terminal-900 border border-terminal-750 rounded text-slate-200 placeholder-slate-500 focus:outline-none focus:border-cyan-500 font-mono"
-          />
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="relative w-44 sm:w-56">
+            <Search className="w-3.5 h-3.5 absolute left-2 top-2 text-terminal-400" aria-hidden="true" />
+            <input
+              type="text"
+              value={brokerSearch}
+              onChange={(e) => setBrokerSearch(e.target.value)}
+              placeholder="Cari kode atau nama broker..."
+              aria-label="Cari kode atau nama broker"
+              className="w-full pl-7 pr-2 py-1 text-[11px] bg-terminal-900 border border-terminal-700 rounded text-terminal-200 placeholder-terminal-400/70 focus:outline-none focus:border-mint font-mono"
+            />
+          </div>
+          <Link
+            href="/glossary?cat=BROKER"
+            className="text-[11px] font-mono text-mint hover:text-mint-light underline underline-offset-2 whitespace-nowrap"
+          >
+            Buka Direktori Penuh →
+          </Link>
         </div>
       </div>
 

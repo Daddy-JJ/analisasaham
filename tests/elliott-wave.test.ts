@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   calculateElliottWaveProjections,
+  calculateStopLossPercent,
+  formatStopLossPercent,
   formatChartPriceTick,
   computeInitialVisibleLogicalRange,
   type BarData,
@@ -182,4 +184,32 @@ test('Elliott Wave Chart: computeInitialVisibleLogicalRange frames active wave a
     chartWidthPx: 930,
   });
   assert.strictEqual(missingP0Range.from, 850 - 155);
+});
+
+test('Elliott Wave SL%: computes and formats signed Stop Loss percentage relative to updated price', () => {
+  // SL below current price: ((3639 - 4000) / 4000) * 100 = -9.025%
+  const pctBelow = calculateStopLossPercent(4000, 3639);
+  assert.ok(pctBelow !== null);
+  assert.ok(Math.abs(pctBelow - -9.025) < 1e-6);
+  assert.strictEqual(formatStopLossPercent(4000, 3639), '-9,0%');
+
+  // Exact -5.0%
+  assert.strictEqual(calculateStopLossPercent(5000, 4750), -5);
+  assert.strictEqual(formatStopLossPercent(5000, 4750), '-5,0%');
+
+  // Breakdown case (SL above current price): ((3639 - 3500) / 3500) * 100 = +3.9714%
+  const pctAbove = calculateStopLossPercent(3500, 3639);
+  assert.ok(pctAbove !== null && pctAbove > 3.9 && pctAbove < 4.0);
+  assert.strictEqual(formatStopLossPercent(3500, 3639), '+4,0%');
+
+  // Equal case
+  assert.strictEqual(calculateStopLossPercent(3639, 3639), 0);
+  assert.strictEqual(formatStopLossPercent(3639, 3639), '0,0%');
+
+  // Invalid / zero / non-finite edge cases
+  assert.strictEqual(calculateStopLossPercent(0, 3639), null);
+  assert.strictEqual(calculateStopLossPercent(-100, 3639), null);
+  assert.strictEqual(calculateStopLossPercent(4000, 0), null);
+  assert.strictEqual(calculateStopLossPercent(Number.NaN, 3639), null);
+  assert.strictEqual(formatStopLossPercent(0, 3639), '');
 });

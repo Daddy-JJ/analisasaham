@@ -11,15 +11,23 @@ const config: Config = {
     extend: {
       colors: {
         terminal: {
-          950: "#080c14",
-          900: "#0b1320",
-          850: "#101b2d",
-          800: "#16253b",
-          700: "#223552",
-          600: "#364e75",
-          400: "#708bb3",
-          200: "#b9cee8",
+          950: "#07110f",
+          900: "#0b1714",
+          850: "#10211c",
+          800: "#172e27",
+          700: "#23443a",
+          600: "#356053",
+          400: "#7aa093",
+          200: "#cfe3da",
         },
+        mint: {
+          DEFAULT: "#3af2b0",
+          light: "#6ef7c6",
+          dark: "#12b881",
+          ink: "#05140e",
+          glow: "rgba(58, 242, 176, 0.16)",
+        },
+        ink: "#030806",
         bull: {
           DEFAULT: "#10b981",
           light: "#34d399",
@@ -27,10 +35,10 @@ const config: Config = {
           glow: "rgba(16, 185, 129, 0.2)",
         },
         bear: {
-          DEFAULT: "#ef4444",
-          light: "#f87171",
-          dark: "#dc2626",
-          glow: "rgba(239, 68, 68, 0.2)",
+          DEFAULT: "#f43f5e",
+          light: "#fb7185",
+          dark: "#e11d48",
+          glow: "rgba(244, 63, 94, 0.2)",
         },
         bandar: {
           DEFAULT: "#f59e0b",
@@ -38,13 +46,21 @@ const config: Config = {
           glow: "rgba(245, 158, 11, 0.2)",
         },
         wave: {
-          DEFAULT: "#06b6d4",
-          light: "#22d3ee",
-          glow: "rgba(6, 182, 212, 0.2)",
-        }
+          DEFAULT: "#38bdf8",
+          light: "#7dd3fc",
+          glow: "rgba(56, 189, 248, 0.2)",
+        },
       },
       fontFamily: {
-        mono: ["Consolas", "Monaco", "Courier New", "monospace"],
+        sans: ["var(--font-sans)", "system-ui", "sans-serif"],
+        mono: ["var(--font-mono)", "Consolas", "Monaco", "monospace"],
+      },
+      boxShadow: {
+        "tactile-xs": "2px 2px 0 #030806",
+        "tactile-sm": "3px 3px 0 #030806",
+        "tactile-md": "4px 4px 0 #030806",
+        "tactile-lg": "6px 6px 0 #030806",
+        "tactile-mint": "4px 4px 0 #3af2b0",
       },
     },
   },

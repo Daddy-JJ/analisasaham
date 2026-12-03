@@ -170,8 +170,8 @@ export default function TerminalWorkspace({
               <div className="h-[480px] lg:h-[580px]">
                 <TradingViewWidget ticker={currentTicker} height="100%" />
               </div>
-              <div className="bg-terminal-900/60 border border-terminal-800 rounded-xl px-4 py-2.5 text-[11px] text-slate-400 flex flex-wrap items-center gap-x-4 gap-y-1">
-                <span className="font-semibold text-slate-200 font-mono">
+              <div className="bg-terminal-900 border-[1.5px] border-terminal-700 shadow-tactile-xs rounded-xl px-4 py-2.5 text-[11px] text-terminal-400 flex flex-wrap items-center gap-x-4 gap-y-1">
+                <span className="font-semibold text-mint font-mono">
                   Fitur Interaktif TradingView:
                 </span>
                 <span>• Timeframe lilin (1D, 1W, 1M, 15m)</span>

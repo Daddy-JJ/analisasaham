@@ -54,8 +54,8 @@ function TradingViewWidgetComponent({ ticker, height = '100%' }: TradingViewWidg
       calendar: false,
       hide_volume: false,
       support_host: 'https://www.tradingview.com',
-      backgroundColor: '#080c14',
-      gridColor: 'rgba(34, 53, 82, 0.4)',
+      backgroundColor: '#07110f',
+      gridColor: 'rgba(35, 68, 58, 0.35)',
     });
 
     container.appendChild(script);
@@ -67,7 +67,7 @@ function TradingViewWidgetComponent({ ticker, height = '100%' }: TradingViewWidg
 
   return (
     <div
-      className="tradingview-widget-container w-full rounded-xl overflow-hidden border border-terminal-800 bg-terminal-950 shadow-xl"
+      className="tradingview-widget-container w-full rounded-xl overflow-hidden terminal-card"
       ref={containerRef}
       style={{ height }}
     >

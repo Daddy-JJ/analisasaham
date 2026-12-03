@@ -5,6 +5,7 @@ import { StockQuoteData } from '@/lib/yahoo-finance';
 import { formatDotNumber } from '@/lib/broksum-parser';
 import { checkMarketDataStaleness, formatLotFromShares } from '@/lib/market-freshness';
 import { Activity, Target, TrendingUp, ArrowUpRight, ArrowDownRight, Compass, RefreshCw } from 'lucide-react';
+import IconTile from './IconTile';
 
 interface TradingPlanCardProps {
   stockData: StockQuoteData | null;
@@ -47,11 +48,11 @@ function TradingPlanCardComponent({
 
   if (!stockData) {
     return (
-      <div className={`h-full flex flex-col items-center justify-center bg-terminal-900/60 border border-dashed border-terminal-800 rounded-xl p-6 text-center ${className}`}>
-        <Compass className="w-8 h-8 text-slate-400 mx-auto mb-2" />
-        <p className="text-sm font-medium text-slate-300">Belum ada emiten dipilih</p>
-        <p className="text-xs text-slate-400 mt-1">
-          Ketik ticker di atas (contoh: <span className="text-cyan-400 font-mono">BBCA</span>, <span className="text-cyan-400 font-mono">TLKM</span>, atau <span className="text-cyan-400 font-mono">IHSG</span>) untuk memuat data live.
+      <div className={`h-full flex flex-col items-center justify-center terminal-card terminal-dot-grid rounded-xl p-6 text-center ${className}`}>
+        <IconTile icon={Compass} tone="mint" size="md" className="mb-3" />
+        <p className="text-sm font-semibold text-terminal-200">Belum ada emiten dipilih</p>
+        <p className="text-xs text-terminal-400 mt-1">
+          Ketik ticker di atas (contoh: <span className="text-mint font-mono">BBCA</span>, <span className="text-mint font-mono">TLKM</span>, atau <span className="text-mint font-mono">IHSG</span>) untuk memuat data live.
         </p>
       </div>
     );
@@ -92,15 +93,15 @@ function TradingPlanCardComponent({
   return (
     <section
       aria-label={`Detail emiten ${stockData.tickerClean}`}
-      className={`h-full flex flex-col justify-between bg-terminal-900 border border-terminal-800 rounded-xl p-4 shadow-lg shadow-black/40 detail-card-wrap ${className}`}
+      className={`h-full flex flex-col justify-between terminal-card rounded-xl p-4 detail-card-wrap ${className}`}
     >
       <div>
         {/* Header Info */}
-        <div className="flex items-start justify-between gap-2 border-b border-terminal-800/80 pb-3.5">
+        <div className="flex items-start justify-between gap-2 border-b border-terminal-800 pb-3.5 terminal-dot-grid -mx-4 -mt-4 px-4 pt-4 rounded-t-[10px]">
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-lg font-bold font-mono text-slate-100">{stockData.tickerClean}</h2>
-              <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-terminal-800 text-slate-300 border border-terminal-700">
+              <h2 className="text-lg font-extrabold font-mono text-terminal-200 tracking-tight">{stockData.tickerClean}</h2>
+              <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-terminal-950 text-mint border border-mint/40 font-semibold">
                 {stockData.symbol}
               </span>
               {staleness.isStale && (
@@ -112,11 +113,11 @@ function TradingPlanCardComponent({
                 </span>
               )}
             </div>
-            <p className="text-xs text-slate-400 mt-0.5 line-clamp-1">{stockData.name}</p>
+            <p className="text-xs text-terminal-400 mt-0.5 line-clamp-1">{stockData.name}</p>
           </div>
           <div className="flex items-start gap-2 shrink-0">
             <div className="text-right tabular-nums">
-              <div className="text-lg font-bold font-mono text-slate-100">
+              <div className="text-lg font-extrabold font-mono text-terminal-200">
                 {stockData.price != null
                   ? isIHSG
                     ? stockData.price.toFixed(2).replace('.', ',')
@@ -151,10 +152,10 @@ function TradingPlanCardComponent({
                 disabled={isLoadingData}
                 aria-label={`Perbarui data harga ${stockData.tickerClean}`}
                 title="Perbarui Data Harga (Bypass Cache)"
-                className="min-h-[32px] min-w-[32px] flex items-center justify-center text-slate-400 hover:text-slate-200 hover:bg-terminal-800 rounded-lg transition-colors duration-150 disabled:opacity-50"
+                className="tactile-focus min-h-[32px] min-w-[32px] flex items-center justify-center text-terminal-400 hover:text-mint hover:bg-terminal-850 border border-terminal-800 rounded-lg transition-colors duration-150 disabled:opacity-50"
               >
                 <RefreshCw
-                  className={`w-3.5 h-3.5 ${isLoadingData ? 'motion-safe:animate-spin text-cyan-400' : ''}`}
+                  className={`w-3.5 h-3.5 ${isLoadingData ? 'motion-safe:animate-spin text-mint' : ''}`}
                   aria-hidden="true"
                 />
               </button>
@@ -241,9 +242,9 @@ function TradingPlanCardComponent({
               <button
                 type="button"
                 onClick={onViewWaveChart}
-                className="w-full min-h-[36px] flex items-center justify-center gap-2 py-2 px-3 text-xs font-semibold rounded-lg bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white shadow-md shadow-purple-950/40 transition-all duration-150 motion-safe:active:scale-[0.98] border border-purple-500/30"
+                className="tactile-btn tactile-focus w-full min-h-[38px] flex items-center justify-center gap-2 py-2 px-3 text-xs font-bold rounded-lg bg-mint hover:bg-mint-light text-mint-ink shadow-tactile-sm border-[1.5px] border-ink"
               >
-                <Compass className="w-3.5 h-3.5" aria-hidden="true" />
+                <Compass className="w-3.5 h-3.5" strokeWidth={2.3} aria-hidden="true" />
                 <span>{isSplitView ? 'Perbesar Chart Wave (1-2-3-4-5)' : 'Plot Proyeksi Wave (1-2-3-4-5)'}</span>
               </button>
             )}
@@ -251,7 +252,7 @@ function TradingPlanCardComponent({
             <button
               type="button"
               onClick={() => onAnalyze(`${stockData.tickerClean} fase 1 wave count invalidation`)}
-              className="w-full min-h-[36px] flex items-center justify-center gap-2 py-2 px-3 text-xs font-medium rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white shadow-md shadow-cyan-950/40 transition-colors duration-150 motion-safe:active:scale-[0.98]"
+              className="tactile-btn tactile-focus w-full min-h-[36px] flex items-center justify-center gap-2 py-2 px-3 text-xs font-semibold rounded-lg bg-terminal-850 hover:bg-terminal-800 text-mint border-[1.5px] border-mint/45 shadow-tactile-xs"
             >
               <TrendingUp className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Mulai Analisa Wave {stockData.tickerClean}</span>
@@ -260,9 +261,9 @@ function TradingPlanCardComponent({
             <button
               type="button"
               onClick={() => onAnalyze(`${stockData.tickerClean} fase 4: langsung buat actionable trading plan tabel entry zone, stop loss, tp1, tp2, r/r (fokus to the point, jangan ulang fase 1-3)`)}
-              className="w-full min-h-[36px] flex items-center justify-center gap-2 py-1.5 px-3 text-xs font-medium rounded-lg bg-terminal-800 hover:bg-terminal-700 text-slate-200 transition-colors duration-150 motion-safe:active:scale-[0.98]"
+              className="tactile-btn tactile-focus w-full min-h-[36px] flex items-center justify-center gap-2 py-1.5 px-3 text-xs font-medium rounded-lg bg-terminal-950 hover:bg-terminal-850 text-terminal-200 border border-terminal-700"
             >
-              <Target className="w-3.5 h-3.5 text-purple-400" aria-hidden="true" />
+              <Target className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
               <span>Buat Trading Plan (Entry & SL)</span>
             </button>
           </div>

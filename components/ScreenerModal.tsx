@@ -16,6 +16,7 @@ import { ScreenerResult } from '@/lib/screener-engine';
 import { formatDotNumber } from '@/lib/broksum-parser';
 import { buildScreenerSummaryPrompt } from '@/lib/screener-prompt';
 import { useModalDialog } from './useModalDialog';
+import IconTile from './IconTile';
 
 interface ScreenerModalProps {
   isOpen: boolean;
@@ -112,24 +113,23 @@ export default function ScreenerModal({
     <dialog
       ref={dialogRef}
       {...dialogProps}
-      className="m-auto p-0 bg-terminal-900 border border-terminal-700 text-slate-100 rounded-2xl w-[calc(100%-1.5rem)] sm:w-[calc(100%-2.5rem)] max-w-5xl shadow-2xl max-h-[92vh] overflow-hidden open:flex open:flex-col backdrop:bg-black/80 backdrop:backdrop-blur-md motion-safe:open:animate-fadeIn"
+      className="m-auto p-0 terminal-card text-terminal-200 rounded-2xl w-[calc(100%-1.5rem)] sm:w-[calc(100%-2.5rem)] max-w-5xl shadow-tactile-lg max-h-[92vh] overflow-hidden open:flex open:flex-col backdrop:bg-black/80 backdrop:backdrop-blur-md"
     >
       {/* Modal Header */}
-      <div className="flex items-center justify-between p-4 border-b border-terminal-800 bg-terminal-950/60">
+      <div className="flex items-center justify-between p-4 border-b border-terminal-800 terminal-dot-grid bg-terminal-950/90">
         <div className="flex items-center gap-3">
-          <div className="p-2 rounded-xl bg-gradient-to-tr from-cyan-600 to-indigo-600 text-white shadow-lg shadow-cyan-900/40">
-            <Compass className="w-5 h-5" aria-hidden="true" />
-          </div>
+          <IconTile icon={Compass} tone="mint" size="md" />
           <div>
-            <div className="flex items-center gap-2">
-              <h1 id={titleId} className="font-bold text-slate-100 text-base">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 id={titleId} className="font-extrabold text-terminal-200 text-base tracking-tight">
                 Screener MaX V7.30 — Radar Saham BEI
               </h1>
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-800 font-semibold">
+              <span className="inline-flex items-center gap-1 text-[10px] font-mono px-2 py-0.5 rounded bg-terminal-900 text-mint border border-mint/45 font-semibold">
+                <span className="w-1.5 h-1.5 rounded-full bg-mint" aria-hidden="true" />
                 LIVE RADAR
               </span>
             </div>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-terminal-400">
               Pemindai kuantitatif harian: G ACC (Akumulasi Bandar), Breakout, Smart Gamma, dan Deteksi Multi-Scanner Confluence.
             </p>
           </div>
@@ -141,10 +141,10 @@ export default function ScreenerModal({
             disabled={isLoading}
             aria-label="Perbarui Data Screening (Force Scan)"
             title="Perbarui Data Screening (Force Scan)"
-            className="p-1.5 rounded-lg border border-terminal-700 text-slate-400 hover:text-slate-200 hover:bg-terminal-800 transition-colors disabled:opacity-50"
+            className="tactile-focus p-1.5 rounded-lg border border-terminal-700 bg-terminal-900 text-terminal-400 hover:text-mint hover:border-mint/50 transition-colors disabled:opacity-50"
           >
             <RefreshCw
-              className={`w-4 h-4 ${isLoading ? 'motion-safe:animate-spin text-cyan-400' : ''}`}
+              className={`w-4 h-4 ${isLoading ? 'motion-safe:animate-spin text-mint' : ''}`}
               aria-hidden="true"
             />
           </button>
@@ -152,7 +152,7 @@ export default function ScreenerModal({
             type="button"
             onClick={onClose}
             aria-label="Tutup modal Screener MaX"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-200 hover:bg-terminal-800 transition-colors"
+            className="tactile-focus p-1.5 rounded-lg text-terminal-400 hover:text-terminal-200 hover:bg-terminal-850 border border-transparent hover:border-terminal-700 transition-colors"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -160,26 +160,26 @@ export default function ScreenerModal({
       </div>
 
       {/* Status & Cache Information Bar */}
-      <div className="px-4 py-2 bg-terminal-950/80 border-b border-terminal-800/80 flex flex-wrap items-center justify-between text-xs text-slate-400 gap-2">
-        <div className="flex items-center gap-3 font-mono text-[11px]">
+      <div className="px-4 py-2 bg-terminal-950 border-b border-terminal-800 flex flex-wrap items-center justify-between text-xs text-terminal-400 gap-2">
+        <div className="flex items-center gap-3 font-mono text-[11px] tabular-nums">
           <span>
-            Total Diperiksa: <strong className="text-slate-200">{data?.totalScreened || 0} Saham</strong>
+            Total Diperiksa: <strong className="text-terminal-200">{data?.totalScreened || 0} Saham</strong>
           </span>
           <span aria-hidden="true">•</span>
           <span>
-            Sinyal Ditemukan: <strong className="text-emerald-400">{data?.totalSignals || 0} Saham</strong>
+            Sinyal Ditemukan: <strong className="text-mint">{data?.totalSignals || 0} Saham</strong>
           </span>
           {data && (
             <>
               <span aria-hidden="true">•</span>
-              <span className="text-slate-500">
+              <span className="text-terminal-400">
                 Scan: {data.scanDate} ({data.cachedAt})
               </span>
             </>
           )}
         </div>
-        <div className="flex items-center gap-1.5 text-[10px] text-cyan-400 bg-cyan-950/40 px-2 py-0.5 rounded border border-cyan-800/40 font-mono">
-          <CheckCircle className="w-3 h-3 text-cyan-400" aria-hidden="true" />
+        <div className="flex items-center gap-1.5 text-[10px] text-mint bg-terminal-900 px-2 py-0.5 rounded border border-mint/35 font-mono">
+          <CheckCircle className="w-3 h-3 text-mint" aria-hidden="true" />
           <span>Anti-Blocking Enabled (Gently Batched + Daily Cache)</span>
         </div>
       </div>
@@ -191,10 +191,10 @@ export default function ScreenerModal({
             type="button"
             aria-pressed={filterType === 'ALL'}
             onClick={() => setFilterType('ALL')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
+            className={`tactile-focus px-3 py-1.5 rounded-lg text-xs border transition-colors ${
               filterType === 'ALL'
-                ? 'bg-cyan-600 text-white font-semibold shadow-sm underline underline-offset-4 ring-1 ring-cyan-300/50'
-                : 'text-slate-400 hover:bg-terminal-800 hover:text-slate-200'
+                ? 'bg-mint text-mint-ink border-ink font-bold shadow-tactile-xs'
+                : 'text-terminal-400 border-terminal-800 hover:bg-terminal-850 hover:text-terminal-200'
             }`}
           >
             Semua ({signals.length})
@@ -203,14 +203,20 @@ export default function ScreenerModal({
             type="button"
             aria-pressed={filterType === 'CONFLUENCE'}
             onClick={() => setFilterType('CONFLUENCE')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 ${
+            className={`tactile-focus px-3 py-1.5 rounded-lg text-xs border transition-colors flex items-center gap-1.5 ${
               filterType === 'CONFLUENCE'
-                ? 'bg-amber-600 text-white font-semibold shadow-sm underline underline-offset-4 ring-1 ring-amber-300/50'
-                : 'text-amber-400 hover:bg-amber-950/40 border border-amber-800/40'
+                ? 'bg-[#f6d95e] text-[#1f1502] border-ink font-bold shadow-tactile-xs'
+                : 'text-amber-300 hover:bg-terminal-850 border-amber-700/50'
             }`}
           >
-            <span>🔥 Confluence</span>
-            <span className="px-1.5 py-0.2 bg-amber-950/80 rounded text-[10px] text-amber-200 font-mono">
+            <span>Confluence</span>
+            <span
+              className={`px-1.5 py-0.2 rounded text-[10px] font-mono ${
+                filterType === 'CONFLUENCE'
+                  ? 'bg-[#1f1502]/15 text-[#1f1502] font-bold'
+                  : 'bg-terminal-950 text-amber-300 border border-amber-700/50'
+              }`}
+            >
               {signals.filter((s) => s.confluence?.isConfluence).length}
             </span>
           </button>
@@ -218,10 +224,10 @@ export default function ScreenerModal({
             type="button"
             aria-pressed={filterType === 'G_ACC'}
             onClick={() => setFilterType('G_ACC')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
+            className={`tactile-focus px-3 py-1.5 rounded-lg text-xs border transition-colors ${
               filterType === 'G_ACC'
-                ? 'bg-purple-600 text-white font-semibold shadow-sm underline underline-offset-4 ring-1 ring-purple-300/50'
-                : 'text-slate-400 hover:bg-terminal-800 hover:text-slate-200'
+                ? 'bg-[#c5baf8] text-[#140e29] border-ink font-bold shadow-tactile-xs'
+                : 'text-terminal-400 border-terminal-800 hover:bg-terminal-850 hover:text-terminal-200'
             }`}
           >
             G ACC ({signals.filter((s) => s.signal === 'G ACC').length})
@@ -230,10 +236,10 @@ export default function ScreenerModal({
             type="button"
             aria-pressed={filterType === 'BREAKOUT'}
             onClick={() => setFilterType('BREAKOUT')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
+            className={`tactile-focus px-3 py-1.5 rounded-lg text-xs border transition-colors ${
               filterType === 'BREAKOUT'
-                ? 'bg-emerald-600 text-white font-semibold shadow-sm underline underline-offset-4 ring-1 ring-emerald-300/50'
-                : 'text-slate-400 hover:bg-terminal-800 hover:text-slate-200'
+                ? 'bg-emerald-400 text-[#05140e] border-ink font-bold shadow-tactile-xs'
+                : 'text-terminal-400 border-terminal-800 hover:bg-terminal-850 hover:text-terminal-200'
             }`}
           >
             Breakout ({signals.filter((s) => s.signal === 'BETA BREAKOUT').length})
@@ -242,10 +248,10 @@ export default function ScreenerModal({
             type="button"
             aria-pressed={filterType === 'GAMMA'}
             onClick={() => setFilterType('GAMMA')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
+            className={`tactile-focus px-3 py-1.5 rounded-lg text-xs border transition-colors ${
               filterType === 'GAMMA'
-                ? 'bg-pink-600 text-white font-semibold shadow-sm underline underline-offset-4 ring-1 ring-pink-300/50'
-                : 'text-slate-400 hover:bg-terminal-800 hover:text-slate-200'
+                ? 'bg-[#f6b4c0] text-[#28070e] border-ink font-bold shadow-tactile-xs'
+                : 'text-terminal-400 border-terminal-800 hover:bg-terminal-850 hover:text-terminal-200'
             }`}
           >
             Gamma ({signals.filter((s) => s.signal === 'SMART GAMMA').length})
@@ -257,9 +263,9 @@ export default function ScreenerModal({
             type="button"
             disabled={isLoading}
             onClick={handleSendSummaryToGemini}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium transition-colors shadow-md shadow-indigo-950/40 disabled:opacity-50"
+            className="tactile-btn tactile-focus flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-mint hover:bg-mint-light text-mint-ink border-[1.5px] border-ink text-xs font-bold shadow-tactile-xs disabled:opacity-50"
           >
-            <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+            <Sparkles className="w-3.5 h-3.5" strokeWidth={2.3} aria-hidden="true" />
             <span>Analisa Lengkap via Gemini</span>
           </button>
         )}
@@ -446,7 +452,7 @@ export default function ScreenerModal({
                             onSelectAndAnalyze(item.ticker);
                             onClose();
                           }}
-                          className="px-2.5 py-1 rounded-md bg-cyan-600 hover:bg-cyan-500 text-white text-[11px] font-medium transition-colors shadow-sm disabled:opacity-50"
+                          className="tactile-btn tactile-focus px-2.5 py-1 rounded-md bg-mint hover:bg-mint-light text-mint-ink border border-ink text-[11px] font-bold shadow-tactile-xs disabled:opacity-50"
                         >
                           Analisa
                         </button>

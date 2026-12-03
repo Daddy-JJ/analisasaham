@@ -37,6 +37,8 @@ import {
 } from '@/lib/broker-reference';
 import BrokerReferenceDrawer from './BrokerReferenceDrawer';
 import { useModalDialog } from './useModalDialog';
+import IconTile from './IconTile';
+import Link from 'next/link';
 
 interface BroksumModalProps {
   isOpen: boolean;
@@ -462,25 +464,23 @@ export default function BroksumModal({
     <dialog
       ref={dialogRef}
       {...dialogProps}
-      className="m-auto p-0 bg-terminal-900 border border-terminal-700 text-slate-100 rounded-xl w-[calc(100%-1.5rem)] sm:w-[calc(100%-2rem)] max-w-3xl shadow-2xl max-h-[94vh] overflow-hidden open:flex open:flex-col backdrop:bg-black/80 backdrop:backdrop-blur-sm motion-safe:open:animate-fadeIn"
+      className="m-auto p-0 terminal-card text-terminal-200 rounded-2xl w-[calc(100%-1.5rem)] sm:w-[calc(100%-2rem)] max-w-3xl shadow-tactile-lg max-h-[94vh] overflow-hidden open:flex open:flex-col backdrop:bg-black/80 backdrop:backdrop-blur-md"
     >
       {/* Modal Header */}
-      <div className="flex items-center justify-between p-4 border-b border-terminal-800">
+      <div className="flex items-center justify-between p-4 border-b border-terminal-800 terminal-dot-grid bg-terminal-950/90">
         <div className="flex items-center gap-2.5">
-          <div className="p-2 rounded-lg bg-amber-950/60 border border-amber-800/60 text-amber-400">
-            <FileSpreadsheet className="w-5 h-5" aria-hidden="true" />
-          </div>
+          <IconTile icon={FileSpreadsheet} tone="amber" size="md" />
           <div>
-            <div className="flex items-center gap-2">
-              <h1 id={titleId} className="font-semibold text-slate-100 text-sm">
-                Smart Broksum & Orderbook Terminal
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 id={titleId} className="font-extrabold text-terminal-200 text-sm tracking-tight">
+                Smart Broksum &amp; Orderbook Terminal
               </h1>
-              <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-950 text-cyan-400 border border-cyan-800/60 font-mono">
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-terminal-900 text-mint border border-mint/40 font-mono font-semibold">
                 Dual Vision AI • Tape Reading • Bandarmology
               </span>
             </div>
-            <p className="text-xs text-slate-400">
-              Emiten: <span className="text-cyan-400 font-mono font-bold">{currentTicker || 'PILIH EMITEN'}</span>
+            <p className="text-xs text-terminal-400">
+              Emiten: <span className="text-mint font-mono font-bold">{currentTicker || 'PILIH EMITEN'}</span>
               {' • '}
               <span>Upload screenshot terpisah untuk Broker Summary dan Orderbook (Ctrl+V didukung)</span>
             </p>
@@ -490,7 +490,7 @@ export default function BroksumModal({
           type="button"
           onClick={onClose}
           aria-label="Tutup modal Broker Summary"
-          className="p-1 rounded-md text-slate-400 hover:text-slate-200 hover:bg-terminal-800 transition-colors"
+          className="tactile-focus p-1.5 rounded-lg text-terminal-400 hover:text-terminal-200 hover:bg-terminal-850 border border-transparent hover:border-terminal-700 transition-colors"
         >
           <X className="w-5 h-5" aria-hidden="true" />
         </button>
@@ -889,6 +889,13 @@ export default function BroksumModal({
                 <BookOpen className="w-3 h-3" />
                 <span>{showBrokerRef ? 'Tutup Klasifikasi' : 'Referensi Broker IDX'}</span>
               </button>
+              <Link
+                href="/glossary?cat=BROKER"
+                onClick={onClose}
+                className="px-2 py-1 text-[11px] rounded border border-mint/45 bg-terminal-950 text-mint hover:bg-terminal-850 transition-colors font-medium"
+              >
+                Kamus Lengkap →
+              </Link>
               {inputText.trim().length > 0 && (
                 <button
                   type="button"
@@ -1241,10 +1248,10 @@ export default function BroksumModal({
             <button
               type="button"
               onClick={handleSaveAndAnalyze}
-              className="flex items-center gap-1.5 px-4 py-1.5 text-xs font-medium rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white transition-colors shadow-md shadow-cyan-900/30"
+              className="tactile-btn tactile-focus flex items-center gap-1.5 px-4 py-1.5 text-xs font-bold rounded-lg bg-mint hover:bg-mint-light text-mint-ink border-[1.5px] border-ink shadow-tactile-xs"
             >
-              <span>Simpan & Analisa Bandarmologi</span>
-              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Simpan &amp; Analisa Bandarmologi</span>
+              <ArrowRight className="w-3.5 h-3.5" strokeWidth={2.3} aria-hidden="true" />
             </button>
           </div>
         </div>

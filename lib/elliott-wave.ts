@@ -82,6 +82,40 @@ export function formatChartPriceTick(price: number): string {
   return formatDotNumber(rounded);
 }
 
+/**
+ * Computes signed Stop Loss percentage relative to the latest price:
+ * negative when SL sits below currentPrice, positive when price has already broken below SL.
+ */
+export function calculateStopLossPercent(
+  currentPrice: number,
+  invalidationLevel: number
+): number | null {
+  if (
+    !Number.isFinite(currentPrice) ||
+    !Number.isFinite(invalidationLevel) ||
+    currentPrice <= 0 ||
+    invalidationLevel <= 0
+  ) {
+    return null;
+  }
+  return ((invalidationLevel - currentPrice) / currentPrice) * 100;
+}
+
+/**
+ * Formats signed Stop Loss percentage using Indonesian decimal comma (e.g. "-9,0%", "+4,0%").
+ */
+export function formatStopLossPercent(
+  currentPrice: number,
+  invalidationLevel: number
+): string {
+  const pct = calculateStopLossPercent(currentPrice, invalidationLevel);
+  if (pct === null) return '';
+  const rounded = Math.round(pct * 10) / 10;
+  if (Object.is(rounded, -0) || rounded === 0) return '0,0%';
+  const sign = rounded > 0 ? '+' : '';
+  return `${sign}${rounded.toFixed(1).replace('.', ',')}%`;
+}
+
 export interface VisibleRangeParams {
   totalHistoricalBars: number;
   projectedBarsCount: number;

@@ -15,6 +15,7 @@ import { IdxBandarmologyData, formatIdrCompact } from '@/lib/idx-terminal';
 import { formatDotNumber } from '@/lib/broksum-parser';
 import { normalizeComparableTicker, shouldShowBandarmologyForTicker } from '@/lib/chat-context';
 import { checkMarketDataStaleness, formatLotFromShares } from '@/lib/market-freshness';
+import IconTile from './IconTile';
 
 const BROKSUM_CACHE_TTL_MS = 180_000;
 const broksumCache = new Map<string, { data: IdxBandarmologyData; cachedAt: number }>();
@@ -153,18 +154,18 @@ function BandarmologyWidgetComponent({
 
   if (error || !data) {
     return (
-      <div className={`h-full flex flex-col justify-between bg-terminal-900/60 border border-terminal-800 rounded-xl p-4 text-xs text-slate-400 ${className}`}>
+      <div className={`h-full flex flex-col justify-between terminal-card rounded-xl p-4 text-xs text-terminal-400 ${className}`}>
         <div>
-          <div className="flex items-center justify-between pb-2 border-b border-terminal-800">
-            <span className="font-semibold text-slate-200 flex items-center gap-1.5 font-mono text-xs">
-              <Layers className="w-3.5 h-3.5 text-amber-400" />
+          <div className="flex items-center justify-between pb-2.5 border-b border-terminal-800">
+            <span className="font-semibold text-terminal-200 flex items-center gap-2 font-mono text-xs">
+              <IconTile icon={Layers} tone="amber" size="sm" />
               <span>BANDARMOLOGI & VOLUME EOD</span>
             </span>
             <button
               type="button"
               onClick={() => loadLiveBroksum(cleanTicker, true)}
               disabled={isLoading}
-              className="min-h-[32px] px-2 text-[11px] text-cyan-400 hover:text-cyan-300 flex items-center gap-1 shrink-0 disabled:opacity-50"
+              className="tactile-focus min-h-[32px] px-2 text-[11px] text-mint hover:text-mint-light flex items-center gap-1 shrink-0 disabled:opacity-50"
             >
               <RefreshCw
                 className={`w-3 h-3 ${isLoading ? 'motion-safe:animate-spin' : ''}`}
@@ -173,17 +174,17 @@ function BandarmologyWidgetComponent({
               <span>Coba Muat</span>
             </button>
           </div>
-          <p className="mt-3 text-xs text-slate-400 leading-relaxed">
+          <p className="mt-3 text-xs text-terminal-400 leading-relaxed">
             {error || `Data Broker Summary EOD untuk ${cleanTicker} belum tersedia.`} Anda tetap dapat menempelkan screenshot tabel secara manual di tombol Broker Summary.
           </p>
         </div>
         <button
           type="button"
           onClick={onOpenBroksumModal}
-          className="mt-4 w-full min-h-[36px] py-2 px-3 rounded-lg text-xs font-medium bg-terminal-800 hover:bg-terminal-700 text-slate-200 border border-terminal-700 transition-colors flex items-center justify-center gap-1.5"
+          className="tactile-btn tactile-focus mt-4 w-full min-h-[36px] py-2 px-3 rounded-lg text-xs font-semibold bg-terminal-850 hover:bg-terminal-800 text-terminal-200 border border-terminal-700 shadow-tactile-xs flex items-center justify-center gap-1.5"
         >
           <span>Buka Broker Summary Manual</span>
-          <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+          <ChevronRight className="w-3.5 h-3.5 text-terminal-400" />
         </button>
       </div>
     );
@@ -215,19 +216,17 @@ function BandarmologyWidgetComponent({
   return (
     <section
       aria-label={`Bandarmologi dan volume ${cleanTicker}`}
-      className={`h-full flex flex-col justify-between bg-terminal-900 border border-terminal-800 rounded-xl p-4 shadow-lg shadow-black/40 bandar-metrics-wrap ${className}`}
+      className={`h-full flex flex-col justify-between terminal-card rounded-xl p-4 bandar-metrics-wrap ${className}`}
     >
       <div className="space-y-3.5">
         {/* Header Bar */}
-        <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-terminal-800/80">
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="p-1.5 rounded-md bg-amber-950/60 border border-amber-800/60 text-amber-400 shrink-0">
-              <Layers className="w-4 h-4" aria-hidden="true" />
-            </div>
+        <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-terminal-800 terminal-dot-grid -mx-4 -mt-4 px-4 pt-4 rounded-t-[10px]">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <IconTile icon={Layers} tone="amber" size="sm" />
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="font-bold text-xs font-mono text-slate-100 uppercase tracking-wide">
-                  Bandarmologi & Volume
+                <h3 className="font-bold text-xs font-mono text-terminal-200 uppercase tracking-wide">
+                  Bandarmologi &amp; Volume
                 </h3>
                 {broksumStaleness.isStale ? (
                   <span
@@ -237,14 +236,14 @@ function BandarmologyWidgetComponent({
                     EOD Tertunda H-{broksumStaleness.tradingDaysBehind}
                   </span>
                 ) : (
-                  <span className="text-[10px] px-1.5 py-0.5 rounded whitespace-nowrap bg-emerald-950 text-emerald-400 border border-emerald-800/70 font-mono flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 motion-safe:animate-pulse" aria-hidden="true"></span>
+                  <span className="text-[10px] px-1.5 py-0.5 rounded whitespace-nowrap bg-terminal-950 text-mint border border-mint/45 font-mono flex items-center gap-1 font-semibold">
+                    <span className="w-1.5 h-1.5 rounded-full bg-mint motion-safe:animate-pulse" aria-hidden="true"></span>
                     EOD Live
                   </span>
                 )}
               </div>
-              <p className="text-[10px] text-slate-400 mt-0.5 tabular-nums">
-                Data: <span className={`font-mono ${broksumStaleness.isStale ? 'text-amber-300 font-medium' : 'text-slate-300'}`}>{data.date}</span> • Sumber: IDX EOD Terminal
+              <p className="text-[10px] text-terminal-400 mt-0.5 tabular-nums">
+                Data: <span className={`font-mono ${broksumStaleness.isStale ? 'text-amber-300 font-medium' : 'text-terminal-200'}`}>{data.date}</span> • Sumber: IDX EOD Terminal
               </p>
             </div>
           </div>
@@ -254,11 +253,11 @@ function BandarmologyWidgetComponent({
             onClick={() => loadLiveBroksum(cleanTicker, true)}
             disabled={isLoading}
             aria-label="Perbarui Data Bandarmologi"
-            className="min-h-[32px] min-w-[32px] shrink-0 flex items-center justify-center text-slate-400 hover:text-slate-200 hover:bg-terminal-800 rounded-lg transition-colors duration-150 disabled:opacity-50"
+            className="tactile-focus min-h-[32px] min-w-[32px] shrink-0 flex items-center justify-center text-terminal-400 hover:text-mint hover:bg-terminal-850 border border-terminal-800 rounded-lg transition-colors duration-150 disabled:opacity-50"
             title="Perbarui Data"
           >
             <RefreshCw
-              className={`w-3.5 h-3.5 ${isLoading ? 'motion-safe:animate-spin text-cyan-400' : ''}`}
+              className={`w-3.5 h-3.5 ${isLoading ? 'motion-safe:animate-spin text-mint' : ''}`}
               aria-hidden="true"
             />
           </button>
@@ -431,20 +430,20 @@ function BandarmologyWidgetComponent({
               `${cleanTicker} analisa mendalam aliran bandarmologi, top broker buyer/seller, dan konfirmasi volume terhadap tren harga saat ini`
             )
           }
-          className="flex-1 min-h-[36px] flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-semibold bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white shadow-sm shadow-cyan-950 transition-all duration-150 motion-safe:active:scale-[0.98]"
+          className="tactile-btn tactile-focus flex-1 min-h-[36px] flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-bold bg-mint hover:bg-mint-light text-mint-ink border-[1.5px] border-ink shadow-tactile-xs"
         >
-          <Sparkles className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+          <Sparkles className="w-3.5 h-3.5" strokeWidth={2.3} aria-hidden="true" />
           <span>Analisa Smart Money dengan AI</span>
         </button>
 
         <button
           type="button"
           onClick={onOpenBroksumModal}
-          className="min-h-[36px] py-2 px-3 rounded-lg text-xs font-medium bg-terminal-800 hover:bg-terminal-700 text-slate-200 border border-terminal-700 transition-colors flex items-center gap-1 shrink-0 duration-150 motion-safe:active:scale-[0.98]"
+          className="tactile-btn tactile-focus min-h-[36px] py-2 px-3 rounded-lg text-xs font-semibold bg-terminal-850 hover:bg-terminal-800 text-terminal-200 border border-terminal-700 shadow-tactile-xs flex items-center gap-1 shrink-0"
           title="Buka detail tabel Broker Summary dan Orderbook"
         >
           <span>Detail</span>
-          <ChevronRight className="w-3 h-3 text-slate-400" aria-hidden="true" />
+          <ChevronRight className="w-3 h-3 text-terminal-400" aria-hidden="true" />
         </button>
       </div>
     </section>

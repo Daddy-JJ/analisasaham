@@ -4,10 +4,12 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Header from '@/components/Header';
 import BroksumModal from '@/components/BroksumModal';
 import ScreenerModal from '@/components/ScreenerModal';
+import TerminalRail from '@/components/TerminalRail';
 import TerminalWorkspace, { type TerminalViewMode } from '@/components/TerminalWorkspace';
 import type { ChartUiState } from '@/components/ElliottWaveChart';
 import { StockQuoteData } from '@/lib/yahoo-finance';
 import { sanitizeTickerInput } from '@/lib/security';
+import { ALL_GLOSSARY_ENTRIES } from '@/lib/glossary-data';
 import { streamChatAnalysis } from '@/lib/chat-stream';
 import {
   type ChatMode,
@@ -54,26 +56,26 @@ const VIEW_TABS: Array<{ id: TerminalViewMode; label: string; activeClass: strin
   {
     id: 'split',
     label: 'Split View (Chart + Chat)',
-    activeClass: 'bg-cyan-700/90 text-white shadow-sm shadow-cyan-950 font-semibold',
-    inactiveClass: 'text-slate-300 hover:text-white hover:bg-terminal-850',
+    activeClass: 'bg-mint text-mint-ink border border-ink shadow-tactile-xs font-bold',
+    inactiveClass: 'text-terminal-400 hover:text-terminal-200 hover:bg-terminal-850 border border-transparent',
   },
   {
     id: 'wave',
     label: 'Proyeksi Elliott Wave',
-    activeClass: 'bg-purple-600/90 text-white shadow-sm shadow-purple-950 font-semibold',
-    inactiveClass: 'text-purple-300 hover:text-white hover:bg-terminal-850',
+    activeClass: 'bg-[#9ee0f6] text-[#051a24] border border-ink shadow-tactile-xs font-bold',
+    inactiveClass: 'text-terminal-400 hover:text-terminal-200 hover:bg-terminal-850 border border-transparent',
   },
   {
     id: 'chart',
     label: 'TradingView Live',
-    activeClass: 'bg-amber-600/90 text-white shadow-sm shadow-amber-950 font-semibold',
-    inactiveClass: 'text-slate-300 hover:text-slate-100 hover:bg-terminal-850',
+    activeClass: 'bg-[#f6d95e] text-[#1f1502] border border-ink shadow-tactile-xs font-bold',
+    inactiveClass: 'text-terminal-400 hover:text-terminal-200 hover:bg-terminal-850 border border-transparent',
   },
   {
     id: 'chat',
     label: 'Analisa AI Pro',
-    activeClass: 'bg-cyan-600/90 text-white shadow-sm shadow-cyan-950 font-semibold',
-    inactiveClass: 'text-slate-300 hover:text-slate-100 hover:bg-terminal-850',
+    activeClass: 'bg-mint text-mint-ink border border-ink shadow-tactile-xs font-bold',
+    inactiveClass: 'text-terminal-400 hover:text-terminal-200 hover:bg-terminal-850 border border-transparent',
   },
 ];
 
@@ -228,6 +230,43 @@ export default function Home() {
       chatAbortRef.current?.abort();
     };
   }, []);
+
+  // Sync optional initial ?view= query parameter (e.g. navigating back from /glossary)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const paramView = new URLSearchParams(window.location.search).get('view');
+    if (paramView === 'split' || paramView === 'wave' || paramView === 'chart' || paramView === 'chat') {
+      setViewMode(paramView);
+    }
+  }, []);
+
+  // Command search keyboard shortcut (Cmd/Ctrl+K or / outside inputs/dialogs)
+  useEffect(() => {
+    const handleGlobalKeyDown = (e: KeyboardEvent) => {
+      if (isBroksumModalOpen || isScreenerModalOpen) return;
+      const target = e.target as HTMLElement | null;
+      const isEditing =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+
+      const isCmdK = (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k';
+      const isSlash = !isEditing && !e.metaKey && !e.ctrlKey && !e.altKey && e.key === '/';
+
+      if (!isCmdK && !isSlash) return;
+      e.preventDefault();
+      const input = document.getElementById('ticker-search-input') as HTMLInputElement | null;
+      if (input) {
+        input.focus();
+        input.select();
+      }
+    };
+
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+  }, [isBroksumModalOpen, isScreenerModalOpen]);
 
   const abortActiveChat = useCallback((announce = false) => {
     chatRequestIdRef.current += 1;
@@ -541,15 +580,22 @@ export default function Home() {
     document.getElementById(`view-tab-${nextTab.id}`)?.focus();
   };
 
-  const renderTabIcon = (id: TerminalViewMode) => {
-    if (id === 'split') return <Columns className="w-3.5 h-3.5 text-cyan-300 shrink-0" aria-hidden="true" />;
-    if (id === 'wave') return <Compass className="w-3.5 h-3.5 text-purple-300 shrink-0" aria-hidden="true" />;
-    if (id === 'chart') return <LineChart className="w-3.5 h-3.5 text-amber-400 shrink-0" aria-hidden="true" />;
-    return <MessageSquare className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />;
+  const renderTabIcon = (id: TerminalViewMode, isSelected: boolean) => {
+    const toneClass = isSelected
+      ? 'text-current'
+      : id === 'wave'
+        ? 'text-[#9ee0f6]'
+        : id === 'chart'
+          ? 'text-[#f6d95e]'
+          : 'text-mint';
+    if (id === 'split') return <Columns className={`w-3.5 h-3.5 ${toneClass} shrink-0`} aria-hidden="true" />;
+    if (id === 'wave') return <Compass className={`w-3.5 h-3.5 ${toneClass} shrink-0`} aria-hidden="true" />;
+    if (id === 'chart') return <LineChart className={`w-3.5 h-3.5 ${toneClass} shrink-0`} aria-hidden="true" />;
+    return <MessageSquare className={`w-3.5 h-3.5 ${toneClass} shrink-0`} aria-hidden="true" />;
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-terminal-950 text-slate-100">
+    <div className="min-h-screen flex flex-col bg-terminal-950 text-terminal-200">
       {/* Centralized Screen-Reader Live Regions (outside modal dialogs) */}
       <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
         {politeStatus}
@@ -569,80 +615,93 @@ export default function Home() {
         isLoading={isLoadingChat}
       />
 
-      {/* Main 2 + 2 Bento Terminal Layout */}
-      <main className="flex-1 max-w-[1560px] w-full mx-auto p-3 sm:p-4 flex flex-col gap-3.5">
-        {/* Top View Mode Tablist */}
-        <div className="flex items-center justify-between bg-terminal-900/60 px-2 py-1.5 rounded-xl border border-terminal-800 gap-3">
-          <div
-            role="tablist"
-            aria-label="Mode tampilan terminal"
-            {...({ focusgroup: 'tablist nomemory' } as Record<string, string>)}
-            className="flex items-center gap-1 overflow-x-auto scrollbar-none min-w-0"
-          >
-            {VIEW_TABS.map((tab, idx) => {
-              const isSelected = viewMode === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  id={`view-tab-${tab.id}`}
-                  type="button"
-                  role="tab"
-                  aria-selected={isSelected}
-                  tabIndex={isSelected ? 0 : -1}
-                  {...(isSelected ? ({ focusgroupstart: '' } as Record<string, string>) : {})}
-                  onClick={() => setViewMode(tab.id)}
-                  onKeyDown={(e) => handleTabKeyDown(e, idx)}
-                  title={
-                    tab.id === 'wave'
-                      ? 'Plotting Proyeksi Gelombang Elliott Wave 1-2-3-4-5 & Fibonacci Targets'
-                      : undefined
-                  }
-                  className={`terminal-tab min-h-[34px] shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors duration-150 motion-safe:active:scale-[0.98] ${
-                    isSelected ? tab.activeClass : tab.inactiveClass
-                  }`}
-                >
-                  {renderTabIcon(tab.id)}
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="text-[11px] font-mono text-slate-400 pr-2 hidden sm:block shrink-0 tabular-nums">
-            Simbol:{' '}
-            <span className="text-amber-400 font-bold">
-              {normalizeComparableTicker(currentTicker) === 'IHSG'
-                ? 'IDX:COMPOSITE'
-                : `IDX:${currentTicker}`}
-            </span>
-          </div>
-        </div>
-
-        <TerminalWorkspace
+      {/* Hybrid App Shell: Left Rail (Desktop) + Main Bento Terminal + Bottom Dock (Mobile) */}
+      <div className="flex-1 max-w-[1600px] w-full mx-auto px-3 sm:px-4 pt-3.5 pb-24 lg:pb-6 flex items-start gap-4">
+        <TerminalRail
+          activeRoute="terminal"
           viewMode={viewMode}
-          currentTicker={currentTicker}
-          stockData={stockData}
-          isLoadingData={isLoadingData}
-          showBandarmology={showBandarmology}
-          messages={messages}
-          isLoadingChat={isLoadingChat}
-          isAwaitingFirstToken={isAwaitingFirstToken}
-          chatContext={chatContext}
-          chatDraft={chatDraft}
-          onChatDraftChange={setChatDraft}
-          chartUiState={chartUiState}
-          onChartUiStateChange={setChartUiState}
-          chatRegionRef={chatRegionRef}
-          onSendMessage={(msg) => handleSendMessage(msg)}
-          onClearChat={handleClearChat}
-          onAbortChat={() => abortActiveChat(true)}
-          onSelectAndAnalyze={handleSelectAndAnalyze}
-          onSingleTickerPrompt={handleSingleTickerPrompt}
-          onViewWaveChart={() => setViewMode('wave')}
+          onChangeViewMode={setViewMode}
+          onOpenScreenerModal={() => setIsScreenerModalOpen(true)}
           onOpenBroksumModal={() => setIsBroksumModalOpen(true)}
-          onRefreshMarketData={handleRefreshMarketData}
+          hasBroksumData={!!currentBroksumText.trim()}
+          glossaryCount={ALL_GLOSSARY_ENTRIES.length}
         />
-      </main>
+
+        <main className="flex-1 min-w-0 flex flex-col gap-3.5">
+          {/* Top View Mode Tablist */}
+          <div className="flex items-center justify-between bg-terminal-900 px-2 py-1.5 rounded-xl border-[1.5px] border-terminal-700 shadow-tactile-xs gap-3">
+            <div
+              role="tablist"
+              aria-label="Mode tampilan terminal"
+              {...({ focusgroup: 'tablist nomemory' } as Record<string, string>)}
+              className="flex items-center gap-1.5 overflow-x-auto scrollbar-none min-w-0"
+            >
+              {VIEW_TABS.map((tab, idx) => {
+                const isSelected = viewMode === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    id={`view-tab-${tab.id}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    tabIndex={isSelected ? 0 : -1}
+                    {...(isSelected ? ({ focusgroupstart: '' } as Record<string, string>) : {})}
+                    onClick={() => setViewMode(tab.id)}
+                    onKeyDown={(e) => handleTabKeyDown(e, idx)}
+                    title={
+                      tab.id === 'wave'
+                        ? 'Plotting Proyeksi Gelombang Elliott Wave 1-2-3-4-5 & Fibonacci Targets'
+                        : undefined
+                    }
+                    className={`terminal-tab tactile-focus min-h-[34px] shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs transition-colors duration-150 ${
+                      isSelected ? tab.activeClass : tab.inactiveClass
+                    }`}
+                  >
+                    {renderTabIcon(tab.id, isSelected)}
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="text-[11px] font-mono text-terminal-400 pr-2 hidden sm:flex items-center gap-1.5 shrink-0 tabular-nums">
+              <span className="w-1.5 h-1.5 rounded-full bg-mint" aria-hidden="true" />
+              <span>Simbol:</span>
+              <span className="text-mint font-bold">
+                {normalizeComparableTicker(currentTicker) === 'IHSG'
+                  ? 'IDX:COMPOSITE'
+                  : `IDX:${currentTicker}`}
+              </span>
+            </div>
+          </div>
+
+          <TerminalWorkspace
+            viewMode={viewMode}
+            currentTicker={currentTicker}
+            stockData={stockData}
+            isLoadingData={isLoadingData}
+            showBandarmology={showBandarmology}
+            messages={messages}
+            isLoadingChat={isLoadingChat}
+            isAwaitingFirstToken={isAwaitingFirstToken}
+            chatContext={chatContext}
+            chatDraft={chatDraft}
+            onChatDraftChange={setChatDraft}
+            chartUiState={chartUiState}
+            onChartUiStateChange={setChartUiState}
+            chatRegionRef={chatRegionRef}
+            onSendMessage={(msg) => handleSendMessage(msg)}
+            onClearChat={handleClearChat}
+            onAbortChat={() => abortActiveChat(true)}
+            onSelectAndAnalyze={handleSelectAndAnalyze}
+            onSingleTickerPrompt={handleSingleTickerPrompt}
+            onViewWaveChart={() => setViewMode('wave')}
+            onOpenBroksumModal={() => setIsBroksumModalOpen(true)}
+            onRefreshMarketData={handleRefreshMarketData}
+          />
+        </main>
+      </div>
 
       {/* Broksum Drawer / Modal */}
       <BroksumModal
